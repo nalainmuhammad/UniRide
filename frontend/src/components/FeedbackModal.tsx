@@ -49,7 +49,7 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
-        className="relative w-full max-w-md overflow-hidden rounded-3xl border border-[var(--powder-blue)] bg-white p-6 shadow-2xl animate-[modalSlideUp_0.3s_ease-out]"
+        className="modal-content max-w-md max-h-[90vh] overflow-y-auto p-6 shadow-2xl relative"
         onClick={(e) => e.stopPropagation()}
       >
         <button

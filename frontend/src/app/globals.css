@@ -651,3 +651,32 @@ a:hover {
 .text-sapphire { color: var(--sapphire); }
 .text-muted { color: var(--text-muted); }
 .text-secondary { color: var(--text-secondary); }
+
+/* ═══════════════════════════════════════════════════════════════
+   Modals & Overlays
+   ═══════════════════════════════════════════════════════════════ */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 9, 38, 0.65);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.modal-content {
+  position: relative;
+  width: 100%;
+  background: var(--white);
+  border: 1px solid var(--powder-blue);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-2xl);
+  animation: modalSlideUp var(--duration-normal) var(--ease-spring);
+  max-height: calc(100vh - 2.5rem);
+  overflow-y: auto;
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -22,20 +22,19 @@ import {
   Cpu,
   Network,
   GitBranch,
-  ShieldCheck,
   Plus,
   Search,
   Download,
   Trash2,
   Edit,
   CheckCircle,
-  XCircle,
   Menu,
   X,
   LogOut,
   Send,
   Camera,
-  RefreshCw,
+  CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
 
 import DigitalTwinPanel from "@/components/DigitalTwinPanel";
@@ -88,7 +87,9 @@ export default function AdminDashboardPage() {
   const [routes, setRoutes] = useState<TransitRoute[]>([]);
   const [stops, setStops] = useState<TransitStop[]>([]);
 
-  // CRUD Tables Data State
+  // ═══════════════════════════════════════════════════════════════════════
+  // CRUD Data State
+  // ═══════════════════════════════════════════════════════════════════════
   const [students, setStudents] = useState([
     { id: 1, name: "Bilal Khan", roll: "FA23-BCS-001", route: "R-101", stop: "Faizabad", status: "Active" },
     { id: 2, name: "Ayesha Malik", roll: "FA23-BCS-042", route: "R-102", stop: "G-11 Signal", status: "Active" },
@@ -103,19 +104,76 @@ export default function AdminDashboardPage() {
     { id: 3, name: "Rashid Minhas", license: "ISB-DL-33419", bus: "BUS-03", route: "R-103", phone: "+92 333 4455667", status: "Off Duty" },
   ]);
 
+  const [schedulesList, setSchedulesList] = useState([
+    { id: 1, routeCode: "R-101", routeName: "Rawalpindi Express", bus: "BUS-01", shift: "Morning (07:00 AM)", departureTime: "07:15 AM", arrivalTime: "07:55 AM", days: "Mon - Fri", status: "Active" },
+    { id: 2, routeCode: "R-102", routeName: "Islamabad Capital Loop", bus: "BUS-02", shift: "Morning (07:00 AM)", departureTime: "07:20 AM", arrivalTime: "07:55 AM", days: "Mon - Fri", status: "Active" },
+    { id: 3, routeCode: "R-103", routeName: "Satellite Town Shuttle", bus: "BUS-03", shift: "Morning (07:00 AM)", departureTime: "07:10 AM", arrivalTime: "07:50 AM", days: "Mon - Fri", status: "Active" },
+    { id: 4, routeCode: "R-101", routeName: "Rawalpindi Express", bus: "BUS-01", shift: "Afternoon (01:30 PM)", departureTime: "01:30 PM", arrivalTime: "02:10 PM", days: "Mon - Fri", status: "Active" },
+    { id: 5, routeCode: "R-102", routeName: "Islamabad Capital Loop", bus: "BUS-02", shift: "Evening (05:00 PM)", departureTime: "05:00 PM", arrivalTime: "05:40 PM", days: "Mon - Fri", status: "Active" },
+  ]);
+
+  const [attendanceList, setAttendanceList] = useState([
+    { id: 1, date: "2026-10-07", time: "07:26 AM", name: "Bilal Khan", roll: "FA23-BCS-001", bus: "BUS-01", method: "TOTP Dynamic QR", result: "Verified (140 μs)", status: "Success" },
+    { id: 2, date: "2026-10-07", time: "07:24 AM", name: "Ayesha Malik", roll: "FA23-BCS-042", bus: "BUS-02", method: "TOTP Dynamic QR", result: "Verified (110 μs)", status: "Success" },
+    { id: 3, date: "2026-10-07", time: "07:21 AM", name: "Hamza Tariq", roll: "SP22-BSE-019", bus: "BUS-01", method: "TOTP Dynamic QR", result: "Verified (95 μs)", status: "Success" },
+    { id: 4, date: "2026-10-06", time: "07:28 AM", name: "Zainab Bibi", roll: "FA24-BAI-088", bus: "BUS-03", method: "TOTP Dynamic QR", result: "Verified (125 μs)", status: "Success" },
+    { id: 5, date: "2026-10-05", time: "07:25 AM", name: "Usman Ali", roll: "FA21-BCS-105", bus: "BUS-04", method: "TOTP Dynamic QR", result: "Verified (105 μs)", status: "Success" },
+    { id: 6, date: "2026-10-04", time: "07:30 AM", name: "Sara Ahmed", roll: "FA23-BBA-012", bus: "BUS-02", method: "TOTP Dynamic QR", result: "Verified (130 μs)", status: "Success" },
+  ]);
+
+  // Search Filter Queries
+  const [searchStudents, setSearchStudents] = useState("");
+  const [searchDrivers, setSearchDrivers] = useState("");
+  const [searchBuses, setSearchBuses] = useState("");
+  const [searchRoutes, setSearchRoutes] = useState("");
+  const [searchSchedules, setSearchSchedules] = useState("");
+  const [searchAttendance, setSearchAttendance] = useState("");
+
+  // Attendance Date Range Filters
+  const [attendanceStartDate, setAttendanceStartDate] = useState("");
+  const [attendanceEndDate, setAttendanceEndDate] = useState("");
+
+  // ═══════════════════════════════════════════════════════════════════════
   // CRUD Modal State
+  // ═══════════════════════════════════════════════════════════════════════
   const [crudModalOpen, setCrudModalOpen] = useState(false);
-  const [crudType, setCrudType] = useState<"student" | "driver" | "bus" | "route">("student");
-  const [crudForm, setCrudForm] = useState({ name: "", code: "", field3: "", field4: "" });
+  const [crudMode, setCrudMode] = useState<"add" | "edit">("add");
+  const [crudType, setCrudType] = useState<"student" | "driver" | "bus" | "route" | "schedule">("student");
+  const [crudEditId, setCrudEditId] = useState<number | string | null>(null);
+  const [crudForm, setCrudForm] = useState({
+    name: "",
+    code: "",
+    field3: "",
+    field4: "",
+    field5: "",
+    status: "Active",
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Delete Warning Confirmation Dialog State
+  // ═══════════════════════════════════════════════════════════════════════
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<{
+    type: "student" | "driver" | "bus" | "route" | "schedule";
+    id: number | string;
+    name: string;
+  } | null>(null);
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Admin QR Scanner Tool State
+  // ═══════════════════════════════════════════════════════════════════════
+  const [adminScannerOpen, setAdminScannerOpen] = useState(false);
+  const [adminScanName, setAdminScanName] = useState("Mahnoor Tariq");
+  const [adminScanRoll, setAdminScanRoll] = useState("FA23-BCS-055");
+  const [adminScanBus, setAdminScanBus] = useState("BUS-01");
+  const [adminScanSimulating, setAdminScanSimulating] = useState(false);
+  const [adminScanFeedback, setAdminScanFeedback] = useState<string | null>(null);
 
   // Notifications Compose State
   const [notifTarget, setNotifTarget] = useState("ALL");
   const [notifTitle, setNotifTitle] = useState("");
   const [notifMessage, setNotifMessage] = useState("");
   const [notifSent, setNotifSent] = useState(false);
-
-  // Search filter query
-  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     async function loadData() {
@@ -131,36 +189,310 @@ export default function AdminDashboardPage() {
     loadData();
   }, []);
 
-  const handleCreateRecord = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (crudType === "student") {
-      setStudents([
-        ...students,
-        {
-          id: Date.now(),
-          name: crudForm.name,
-          roll: crudForm.code,
-          route: crudForm.field3 || "R-101",
-          stop: crudForm.field4 || "Faizabad",
-          status: "Active",
-        },
-      ]);
-    } else if (crudType === "driver") {
-      setDriversList([
-        ...driversList,
-        {
-          id: Date.now(),
-          name: crudForm.name,
-          license: crudForm.code,
-          bus: crudForm.field3 || "BUS-01",
-          route: "R-101",
-          phone: crudForm.field4 || "+92 300 0000000",
-          status: "On Duty",
-        },
-      ]);
+  // ═══════════════════════════════════════════════════════════════════════
+  // CRUD Handlers
+  // ═══════════════════════════════════════════════════════════════════════
+  const handleOpenAddModal = (type: "student" | "driver" | "bus" | "route" | "schedule") => {
+    setCrudType(type);
+    setCrudMode("add");
+    setCrudEditId(null);
+    if (type === "student") {
+      setCrudForm({ name: "", code: "", field3: "R-101", field4: "Faizabad", field5: "", status: "Active" });
+    } else if (type === "driver") {
+      setCrudForm({ name: "", code: "", field3: "BUS-01", field4: "R-101", field5: "+92 300 1234567", status: "On Duty" });
+    } else if (type === "bus") {
+      setCrudForm({ name: "BUS-0" + (buses.length + 1), code: "ICT-10" + (buses.length + 1), field3: "Toyota Coaster Deluxe", field4: "50", field5: "", status: "EN_ROUTE" });
+    } else if (type === "route") {
+      setCrudForm({ name: "", code: "R-10" + (routes.length + 1), field3: "Saddar Metro", field4: "Campus Terminal", field5: "16.5", status: "Active" });
+    } else if (type === "schedule") {
+      setCrudForm({ name: "R-101", code: "Rawalpindi Express", field3: "BUS-01", field4: "Morning (07:00 AM)", field5: "07:15 AM", status: "Active" });
     }
+    setCrudModalOpen(true);
+  };
+
+  const handleOpenEditModal = (type: "student" | "driver" | "bus" | "route" | "schedule", item: any) => {
+    setCrudType(type);
+    setCrudMode("edit");
+    setCrudEditId(item.id);
+
+    if (type === "student") {
+      setCrudForm({
+        name: item.name,
+        code: item.roll,
+        field3: item.route,
+        field4: item.stop,
+        field5: "",
+        status: item.status,
+      });
+    } else if (type === "driver") {
+      setCrudForm({
+        name: item.name,
+        code: item.license,
+        field3: item.bus,
+        field4: item.route,
+        field5: item.phone,
+        status: item.status,
+      });
+    } else if (type === "bus") {
+      setCrudForm({
+        name: item.bus_number,
+        code: item.registration_plate,
+        field3: item.model_name,
+        field4: item.capacity.toString(),
+        field5: "",
+        status: item.status,
+      });
+    } else if (type === "route") {
+      setCrudForm({
+        name: item.name,
+        code: item.code,
+        field3: item.origin,
+        field4: item.destination,
+        field5: item.total_distance_km.toString(),
+        status: "Active",
+      });
+    } else if (type === "schedule") {
+      setCrudForm({
+        name: item.routeCode,
+        code: item.routeName,
+        field3: item.bus,
+        field4: item.shift,
+        field5: item.departureTime,
+        status: item.status,
+      });
+    }
+    setCrudModalOpen(true);
+  };
+
+  const handleSaveRecord = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (crudMode === "add") {
+      if (crudType === "student") {
+        setStudents((prev) => [
+          ...prev,
+          {
+            id: Date.now(),
+            name: crudForm.name,
+            roll: crudForm.code,
+            route: crudForm.field3 || "R-101",
+            stop: crudForm.field4 || "Faizabad",
+            status: crudForm.status || "Active",
+          },
+        ]);
+      } else if (crudType === "driver") {
+        setDriversList((prev) => [
+          ...prev,
+          {
+            id: Date.now(),
+            name: crudForm.name,
+            license: crudForm.code,
+            bus: crudForm.field3 || "BUS-01",
+            route: crudForm.field4 || "R-101",
+            phone: crudForm.field5 || "+92 300 0000000",
+            status: crudForm.status || "On Duty",
+          },
+        ]);
+      } else if (crudType === "bus") {
+        const cap = Number(crudForm.field4) || 50;
+        const newBus: BusTelemetry = {
+          id: Date.now(),
+          bus_number: crudForm.name,
+          registration_plate: crudForm.code,
+          model_name: crudForm.field3 || "Coaster Hino 2024",
+          capacity: cap,
+          current_occupancy: 0,
+          available_seats: cap,
+          status: (crudForm.status as any) || "EN_ROUTE",
+          current_latitude: 33.6844,
+          current_longitude: 73.0479,
+          current_speed: 0,
+          last_telemetry_at: new Date().toISOString(),
+        };
+        setBuses((prev) => [...prev, newBus]);
+      } else if (crudType === "route") {
+        const newRoute: TransitRoute = {
+          id: Date.now(),
+          code: crudForm.code,
+          name: crudForm.name,
+          origin: crudForm.field3 || "Saddar Metro",
+          destination: crudForm.field4 || "Campus Terminal",
+          total_distance_km: Number(crudForm.field5) || 15.0,
+          estimated_duration_min: 35,
+          polyline_coordinates: [
+            [33.5989, 73.0531],
+            [33.6555, 73.0153],
+          ],
+        };
+        setRoutes((prev) => [...prev, newRoute]);
+      } else if (crudType === "schedule") {
+        setSchedulesList((prev) => [
+          ...prev,
+          {
+            id: Date.now(),
+            routeCode: crudForm.name || "R-101",
+            routeName: crudForm.code || "Corridor Express",
+            bus: crudForm.field3 || "BUS-01",
+            shift: crudForm.field4 || "Morning (07:00 AM)",
+            departureTime: crudForm.field5 || "07:15 AM",
+            arrivalTime: "07:55 AM",
+            days: "Mon - Fri",
+            status: crudForm.status || "Active",
+          },
+        ]);
+      }
+    } else {
+      // Edit Mode
+      if (crudType === "student") {
+        setStudents((prev) =>
+          prev.map((s) =>
+            s.id === crudEditId
+              ? {
+                  ...s,
+                  name: crudForm.name,
+                  roll: crudForm.code,
+                  route: crudForm.field3 || s.route,
+                  stop: crudForm.field4 || s.stop,
+                  status: crudForm.status || s.status,
+                }
+              : s
+          )
+        );
+      } else if (crudType === "driver") {
+        setDriversList((prev) =>
+          prev.map((d) =>
+            d.id === crudEditId
+              ? {
+                  ...d,
+                  name: crudForm.name,
+                  license: crudForm.code,
+                  bus: crudForm.field3 || d.bus,
+                  route: crudForm.field4 || d.route,
+                  phone: crudForm.field5 || d.phone,
+                  status: crudForm.status || d.status,
+                }
+              : d
+          )
+        );
+      } else if (crudType === "bus") {
+        setBuses((prev) =>
+          prev.map((b) => {
+            if (b.id === crudEditId) {
+              const cap = Number(crudForm.field4) || b.capacity;
+              return {
+                ...b,
+                bus_number: crudForm.name,
+                registration_plate: crudForm.code,
+                model_name: crudForm.field3 || b.model_name,
+                capacity: cap,
+                available_seats: Math.max(0, cap - b.current_occupancy),
+                status: (crudForm.status as any) || b.status,
+              };
+            }
+            return b;
+          })
+        );
+      } else if (crudType === "route") {
+        setRoutes((prev) =>
+          prev.map((r) =>
+            r.id === crudEditId
+              ? {
+                  ...r,
+                  name: crudForm.name,
+                  code: crudForm.code,
+                  origin: crudForm.field3 || r.origin,
+                  destination: crudForm.field4 || r.destination,
+                  total_distance_km: Number(crudForm.field5) || r.total_distance_km,
+                }
+              : r
+          )
+        );
+      } else if (crudType === "schedule") {
+        setSchedulesList((prev) =>
+          prev.map((sc) =>
+            sc.id === crudEditId
+              ? {
+                  ...sc,
+                  routeCode: crudForm.name,
+                  routeName: crudForm.code,
+                  bus: crudForm.field3,
+                  shift: crudForm.field4,
+                  departureTime: crudForm.field5,
+                  status: crudForm.status,
+                }
+              : sc
+          )
+        );
+      }
+    }
+
     setCrudModalOpen(false);
-    setCrudForm({ name: "", code: "", field3: "", field4: "" });
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Delete Warning Confirmation Handlers
+  // ═══════════════════════════════════════════════════════════════════════
+  const handleOpenDeleteModal = (
+    type: "student" | "driver" | "bus" | "route" | "schedule",
+    id: number | string,
+    name: string
+  ) => {
+    setItemToDelete({ type, id, name });
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!itemToDelete) return;
+    const { type, id } = itemToDelete;
+
+    if (type === "student") {
+      setStudents((prev) => prev.filter((s) => s.id !== id));
+    } else if (type === "driver") {
+      setDriversList((prev) => prev.filter((d) => d.id !== id));
+    } else if (type === "bus") {
+      setBuses((prev) => prev.filter((b) => b.id !== id));
+    } else if (type === "route") {
+      setRoutes((prev) => prev.filter((r) => r.id !== id));
+    } else if (type === "schedule") {
+      setSchedulesList((prev) => prev.filter((sc) => sc.id !== id));
+    }
+
+    setDeleteModalOpen(false);
+    setItemToDelete(null);
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Admin QR Scanner Tool Handler
+  // ═══════════════════════════════════════════════════════════════════════
+  const handleAdminScanSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminScanSimulating(true);
+
+    setTimeout(() => {
+      setAdminScanSimulating(false);
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const dateStr = now.toISOString().split("T")[0];
+
+      const newRecord = {
+        id: Date.now(),
+        date: dateStr,
+        time: timeStr,
+        name: adminScanName.trim() || "Scanned Commuter",
+        roll: adminScanRoll.trim().toUpperCase() || "FA23-BCS-099",
+        bus: adminScanBus || "BUS-01",
+        method: "TOTP Dynamic QR",
+        result: "Verified (118 μs)",
+        status: "Success",
+      };
+
+      setAttendanceList((prev) => [newRecord, ...prev]);
+      setAdminScanFeedback(`Boarding Verified for ${newRecord.name} (${newRecord.roll}) on ${newRecord.bus}!`);
+
+      setTimeout(() => {
+        setAdminScanFeedback(null);
+      }, 3500);
+    }, 450);
   };
 
   const handleSendNotification = (e: React.FormEvent) => {
@@ -200,6 +532,88 @@ export default function AdminDashboardPage() {
     link.click();
     document.body.removeChild(link);
   };
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Filtered Lists
+  // ═══════════════════════════════════════════════════════════════════════
+  const filteredStudents = useMemo(() => {
+    const q = searchStudents.toLowerCase().trim();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.roll.toLowerCase().includes(q) ||
+        s.route.toLowerCase().includes(q) ||
+        s.stop.toLowerCase().includes(q)
+    );
+  }, [students, searchStudents]);
+
+  const filteredDrivers = useMemo(() => {
+    const q = searchDrivers.toLowerCase().trim();
+    if (!q) return driversList;
+    return driversList.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        d.license.toLowerCase().includes(q) ||
+        d.bus.toLowerCase().includes(q) ||
+        d.phone.toLowerCase().includes(q)
+    );
+  }, [driversList, searchDrivers]);
+
+  const filteredBuses = useMemo(() => {
+    const q = searchBuses.toLowerCase().trim();
+    if (!q) return buses;
+    return buses.filter(
+      (b) =>
+        b.bus_number.toLowerCase().includes(q) ||
+        b.registration_plate.toLowerCase().includes(q) ||
+        b.model_name.toLowerCase().includes(q) ||
+        b.status.toLowerCase().includes(q)
+    );
+  }, [buses, searchBuses]);
+
+  const filteredRoutes = useMemo(() => {
+    const q = searchRoutes.toLowerCase().trim();
+    if (!q) return routes;
+    return routes.filter(
+      (r) =>
+        r.code.toLowerCase().includes(q) ||
+        r.name.toLowerCase().includes(q) ||
+        r.origin.toLowerCase().includes(q) ||
+        r.destination.toLowerCase().includes(q)
+    );
+  }, [routes, searchRoutes]);
+
+  const filteredSchedules = useMemo(() => {
+    const q = searchSchedules.toLowerCase().trim();
+    if (!q) return schedulesList;
+    return schedulesList.filter(
+      (sc) =>
+        sc.routeCode.toLowerCase().includes(q) ||
+        sc.routeName.toLowerCase().includes(q) ||
+        sc.bus.toLowerCase().includes(q) ||
+        sc.shift.toLowerCase().includes(q)
+    );
+  }, [schedulesList, searchSchedules]);
+
+  const filteredAttendance = useMemo(() => {
+    return attendanceList.filter((row) => {
+      // Date filter
+      if (attendanceStartDate && row.date < attendanceStartDate) return false;
+      if (attendanceEndDate && row.date > attendanceEndDate) return false;
+
+      // Search query
+      if (searchAttendance.trim()) {
+        const q = searchAttendance.toLowerCase().trim();
+        const matches =
+          row.name.toLowerCase().includes(q) ||
+          row.roll.toLowerCase().includes(q) ||
+          row.bus.toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [attendanceList, attendanceStartDate, attendanceEndDate, searchAttendance]);
 
   return (
     <div className="min-h-screen flex bg-[var(--off-white)] text-[var(--navy)]">
@@ -329,7 +743,7 @@ export default function AdminDashboardPage() {
                   <span className="text-xs text-[var(--text-secondary)] font-medium flex items-center gap-1.5">
                     <Users className="h-4 w-4 text-[var(--sapphire)]" /> Total Registered Commuters
                   </span>
-                  <p className="mt-2 text-2xl font-extrabold font-mono text-[var(--navy)]">2,148</p>
+                  <p className="mt-2 text-2xl font-extrabold font-mono text-[var(--navy)]">{students.length + 2143}</p>
                   <span className="text-[11px] text-emerald-600 font-semibold">+8.4% vs last semester</span>
                 </div>
 
@@ -337,8 +751,10 @@ export default function AdminDashboardPage() {
                   <span className="text-xs text-[var(--text-secondary)] font-medium flex items-center gap-1.5">
                     <Bus className="h-4 w-4 text-[var(--sapphire)]" /> Active Fleet Deployment
                   </span>
-                  <p className="mt-2 text-2xl font-extrabold font-mono text-[var(--sapphire)]">42 / 50</p>
-                  <span className="text-[11px] text-[var(--text-secondary)]">8 on standby / maintenance</span>
+                  <p className="mt-2 text-2xl font-extrabold font-mono text-[var(--sapphire)]">
+                    {buses.length || 4} / 50
+                  </p>
+                  <span className="text-[11px] text-[var(--text-secondary)]">All corridors monitored</span>
                 </div>
 
                 <div className="card p-5">
@@ -346,7 +762,7 @@ export default function AdminDashboardPage() {
                     <ClipboardCheck className="h-4 w-4 text-[var(--sapphire)]" /> Today&apos;s Boarding Rate
                   </span>
                   <p className="mt-2 text-2xl font-extrabold font-mono text-emerald-600">94.6%</p>
-                  <span className="text-[11px] text-emerald-600 font-semibold">1,842 verified check-ins</span>
+                  <span className="text-[11px] text-emerald-600 font-semibold">{attendanceList.length + 1836} verified check-ins</span>
                 </div>
 
                 <div className="card p-5">
@@ -385,7 +801,7 @@ export default function AdminDashboardPage() {
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: STUDENT REGISTRY (CRUD)
+              SECTION: STUDENT REGISTRY (FULL CRUD & SEARCH)
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "students" && (
             <div className="space-y-4">
@@ -408,16 +824,25 @@ export default function AdminDashboardPage() {
                     <span>Export CSV</span>
                   </button>
                   <button
-                    onClick={() => {
-                      setCrudType("student");
-                      setCrudModalOpen(true);
-                    }}
-                    className="btn btn-primary btn-sm flex items-center gap-1.5"
+                    onClick={() => handleOpenAddModal("student")}
+                    className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-md"
                   >
                     <Plus size={14} />
                     <span>Add Student</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative max-w-md">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--sapphire)]" />
+                <input
+                  type="text"
+                  value={searchStudents}
+                  onChange={(e) => setSearchStudents(e.target.value)}
+                  placeholder="Search students by name, roll number, route, or stop..."
+                  className="input pl-10 text-xs w-full font-mono"
+                />
               </div>
 
               {/* Table Card */}
@@ -434,32 +859,49 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {students.map((st) => (
-                      <tr key={st.id}>
-                        <td className="font-bold text-[var(--navy)]">{st.name}</td>
-                        <td className="font-mono text-xs text-[var(--sapphire)] font-bold">{st.roll}</td>
-                        <td>{st.route}</td>
-                        <td>{st.stop}</td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              st.status === "Active" ? "badge-success" : "badge-danger"
-                            }`}
-                          >
-                            {st.status}
-                          </span>
-                        </td>
-                        <td>
-                          <button
-                            onClick={() => setStudents(students.filter((s) => s.id !== st.id))}
-                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                            aria-label="Delete student"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                    {filteredStudents.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-center py-8 text-xs text-[var(--text-muted)]">
+                          No students matching your search criteria.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredStudents.map((st) => (
+                        <tr key={st.id}>
+                          <td className="font-bold text-[var(--navy)]">{st.name}</td>
+                          <td className="font-mono text-xs text-[var(--sapphire)] font-bold">{st.roll}</td>
+                          <td>{st.route}</td>
+                          <td>{st.stop}</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                st.status === "Active" ? "badge-success" : "badge-danger"
+                              }`}
+                            >
+                              {st.status}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => handleOpenEditModal("student", st)}
+                                className="p-1.5 text-[var(--sapphire)] hover:bg-[var(--ice-blue-light)] rounded-lg transition-colors"
+                                title="Edit Student"
+                              >
+                                <Edit size={15} />
+                              </button>
+                              <button
+                                onClick={() => handleOpenDeleteModal("student", st.id, `${st.name} (${st.roll})`)}
+                                className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Delete Student"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -467,7 +909,7 @@ export default function AdminDashboardPage() {
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: DRIVER MANAGEMENT (CRUD)
+              SECTION: DRIVER MANAGEMENT (FULL CRUD & SEARCH)
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "drivers" && (
             <div className="space-y-4">
@@ -490,16 +932,25 @@ export default function AdminDashboardPage() {
                     <span>Export CSV</span>
                   </button>
                   <button
-                    onClick={() => {
-                      setCrudType("driver");
-                      setCrudModalOpen(true);
-                    }}
-                    className="btn btn-primary btn-sm flex items-center gap-1.5"
+                    onClick={() => handleOpenAddModal("driver")}
+                    className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-md"
                   >
                     <Plus size={14} />
                     <span>Add Driver</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative max-w-md">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--sapphire)]" />
+                <input
+                  type="text"
+                  value={searchDrivers}
+                  onChange={(e) => setSearchDrivers(e.target.value)}
+                  placeholder="Search drivers by name, license, bus, or phone..."
+                  className="input pl-10 text-xs w-full font-mono"
+                />
               </div>
 
               <div className="card overflow-hidden">
@@ -516,35 +967,50 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {driversList.map((dr) => (
-                      <tr key={dr.id}>
-                        <td className="font-bold text-[var(--navy)]">{dr.name}</td>
-                        <td className="font-mono text-xs">{dr.license}</td>
-                        <td className="font-mono text-xs font-bold text-[var(--sapphire)]">{dr.bus}</td>
-                        <td>{dr.route}</td>
-                        <td className="font-mono text-xs">{dr.phone}</td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              dr.status === "On Duty" ? "badge-success" : "badge-neutral"
-                            }`}
-                          >
-                            {dr.status}
-                          </span>
-                        </td>
-                        <td>
-                          <button
-                            onClick={() =>
-                              setDriversList(driversList.filter((d) => d.id !== dr.id))
-                            }
-                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                            aria-label="Delete driver"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                    {filteredDrivers.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-8 text-xs text-[var(--text-muted)]">
+                          No drivers matching your search criteria.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredDrivers.map((dr) => (
+                        <tr key={dr.id}>
+                          <td className="font-bold text-[var(--navy)]">{dr.name}</td>
+                          <td className="font-mono text-xs">{dr.license}</td>
+                          <td className="font-mono text-xs font-bold text-[var(--sapphire)]">{dr.bus}</td>
+                          <td>{dr.route}</td>
+                          <td className="font-mono text-xs">{dr.phone}</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                dr.status === "On Duty" ? "badge-success" : "badge-neutral"
+                              }`}
+                            >
+                              {dr.status}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => handleOpenEditModal("driver", dr)}
+                                className="p-1.5 text-[var(--sapphire)] hover:bg-[var(--ice-blue-light)] rounded-lg transition-colors"
+                                title="Edit Driver"
+                              >
+                                <Edit size={15} />
+                              </button>
+                              <button
+                                onClick={() => handleOpenDeleteModal("driver", dr.id, `${dr.name} (${dr.license})`)}
+                                className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Delete Driver"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -552,7 +1018,7 @@ export default function AdminDashboardPage() {
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: FLEET SHUTTLES (CRUD / STATUS)
+              SECTION: FLEET SHUTTLES (FULL CRUD & SEARCH)
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "buses" && (
             <div className="space-y-4">
@@ -565,13 +1031,34 @@ export default function AdminDashboardPage() {
                     Vehicle capacity, real-time occupancy, telemetry state, and registration plates.
                   </p>
                 </div>
-                <button
-                  onClick={() => exportCsv("bus_fleet", buses)}
-                  className="btn btn-secondary btn-sm flex items-center gap-1.5"
-                >
-                  <Download size={14} />
-                  <span>Export CSV</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => exportCsv("bus_fleet", buses)}
+                    className="btn btn-secondary btn-sm flex items-center gap-1.5"
+                  >
+                    <Download size={14} />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    onClick={() => handleOpenAddModal("bus")}
+                    className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-md"
+                  >
+                    <Plus size={14} />
+                    <span>Add Bus</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative max-w-md">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--sapphire)]" />
+                <input
+                  type="text"
+                  value={searchBuses}
+                  onChange={(e) => setSearchBuses(e.target.value)}
+                  placeholder="Search buses by Bus ID, registration plate, model, or status..."
+                  className="input pl-10 text-xs w-full font-mono"
+                />
               </div>
 
               <div className="card overflow-hidden">
@@ -584,37 +1071,66 @@ export default function AdminDashboardPage() {
                       <th>Occupancy</th>
                       <th>Live Speed</th>
                       <th>Status</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {buses.map((b) => (
-                      <tr key={b.id}>
-                        <td className="font-mono text-xs font-bold text-[var(--navy)]">
-                          {b.bus_number}
-                        </td>
-                        <td className="font-mono text-xs">{b.registration_plate}</td>
-                        <td>{b.model_name}</td>
-                        <td className="font-mono text-xs">
-                          {b.current_occupancy} / {b.capacity} seats ({b.available_seats} free)
-                        </td>
-                        <td className="font-mono text-xs font-bold text-[var(--sapphire)]">
-                          {b.current_speed} km/h
-                        </td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              b.status === "EN_ROUTE"
-                                ? "badge-success"
-                                : b.status === "DELAYED"
-                                ? "badge-warning"
-                                : "badge-neutral"
-                            }`}
-                          >
-                            {b.status}
-                          </span>
+                    {filteredBuses.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-8 text-xs text-[var(--text-muted)]">
+                          No fleet shuttles matching your search criteria.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredBuses.map((b) => (
+                        <tr key={b.id}>
+                          <td className="font-mono text-xs font-bold text-[var(--navy)]">
+                            {b.bus_number}
+                          </td>
+                          <td className="font-mono text-xs">{b.registration_plate}</td>
+                          <td>{b.model_name}</td>
+                          <td className="font-mono text-xs">
+                            {b.current_occupancy} / {b.capacity} seats ({b.available_seats} free)
+                          </td>
+                          <td className="font-mono text-xs font-bold text-[var(--sapphire)]">
+                            {b.current_speed} km/h
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                b.status === "EN_ROUTE"
+                                  ? "badge-success"
+                                  : b.status === "DELAYED"
+                                  ? "badge-warning"
+                                  : "badge-neutral"
+                              }`}
+                            >
+                              {b.status}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => handleOpenEditModal("bus", b)}
+                                className="p-1.5 text-[var(--sapphire)] hover:bg-[var(--ice-blue-light)] rounded-lg transition-colors"
+                                title="Edit Bus"
+                              >
+                                <Edit size={15} />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  handleOpenDeleteModal("bus", b.id, `Shuttle ${b.bus_number} (${b.registration_plate})`)
+                                }
+                                className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Delete Bus"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -622,72 +1138,208 @@ export default function AdminDashboardPage() {
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: ROUTE MANAGEMENT
+              SECTION: ROUTE MANAGEMENT (FULL CRUD & SEARCH)
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "routes" && (
             <div className="space-y-4">
-              <div>
-                <h2 className="text-xl font-bold font-display text-[var(--navy)]">
-                  Transit Route Corridors
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Topological graph edges, distance meters, and intermediate stops.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-bold font-display text-[var(--navy)]">
+                    Transit Route Corridors
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Topological graph edges, distance meters, and intermediate stops.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => exportCsv("transit_routes", routes)}
+                    className="btn btn-secondary btn-sm flex items-center gap-1.5"
+                  >
+                    <Download size={14} />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    onClick={() => handleOpenAddModal("route")}
+                    className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-md"
+                  >
+                    <Plus size={14} />
+                    <span>Add Route</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative max-w-md">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--sapphire)]" />
+                <input
+                  type="text"
+                  value={searchRoutes}
+                  onChange={(e) => setSearchRoutes(e.target.value)}
+                  placeholder="Search routes by code, name, origin, or destination..."
+                  className="input pl-10 text-xs w-full font-mono"
+                />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {routes.map((rt) => (
-                  <div key={rt.id} className="card p-5 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold bg-[var(--ice-blue)] text-[var(--sapphire)] px-2.5 py-1 rounded-lg">
-                        {rt.code}
-                      </span>
-                      <span className="font-mono text-xs text-[var(--text-muted)]">
-                        {rt.total_distance_km} km • {rt.estimated_duration_min} min
-                      </span>
-                    </div>
-
-                    <h3 className="text-base font-bold text-[var(--navy)] font-display">
-                      {rt.name}
-                    </h3>
-
-                    <div className="text-xs text-[var(--text-secondary)] space-y-1">
-                      <p>Origin: <strong>{rt.origin}</strong></p>
-                      <p>Destination: <strong>{rt.destination}</strong></p>
-                    </div>
+                {filteredRoutes.length === 0 ? (
+                  <div className="col-span-2 card p-8 text-center text-xs text-[var(--text-muted)]">
+                    No routes found matching your search.
                   </div>
-                ))}
+                ) : (
+                  filteredRoutes.map((rt) => (
+                    <div key={rt.id} className="card p-5 space-y-3 relative group">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-bold bg-[var(--ice-blue)] text-[var(--sapphire)] px-2.5 py-1 rounded-lg">
+                          {rt.code}
+                        </span>
+                        <span className="font-mono text-xs text-[var(--text-muted)]">
+                          {rt.total_distance_km} km • {rt.estimated_duration_min} min
+                        </span>
+                      </div>
+
+                      <h3 className="text-base font-bold text-[var(--navy)] font-display">
+                        {rt.name}
+                      </h3>
+
+                      <div className="text-xs text-[var(--text-secondary)] space-y-1">
+                        <p>Origin: <strong>{rt.origin}</strong></p>
+                        <p>Destination: <strong>{rt.destination}</strong></p>
+                      </div>
+
+                      <div className="pt-3 border-t border-[var(--ice-blue)] flex items-center justify-between">
+                        <span className="text-[10px] font-mono font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
+                          Active Corridor
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleOpenEditModal("route", rt)}
+                            className="btn btn-secondary btn-sm py-1 px-2.5 text-xs flex items-center gap-1"
+                          >
+                            <Edit size={13} /> Edit
+                          </button>
+                          <button
+                            onClick={() => handleOpenDeleteModal("route", rt.id, `${rt.code} - ${rt.name}`)}
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Delete Route"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: SCHEDULES
+              SECTION: SCHEDULES (FULL CRUD & SEARCH)
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "schedules" && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-bold font-display text-[var(--navy)]">
-                    Schedule Management
+                    Transit Schedules & Timetables
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Configure departure times and shift schedules.
+                    Configure corridor departures, assigned shuttles, and operating shifts.
                   </p>
                 </div>
-                <Link href="/schedules" className="btn btn-secondary btn-sm">
-                  View Public Timetable Page
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link href="/schedules" className="btn btn-secondary btn-sm">
+                    View Public Timetable
+                  </Link>
+                  <button
+                    onClick={() => handleOpenAddModal("schedule")}
+                    className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-md"
+                  >
+                    <Plus size={14} />
+                    <span>Add Schedule</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="card p-6 text-center">
-                <Calendar className="h-12 w-12 text-[var(--sapphire)] mx-auto mb-3" />
-                <h3 className="text-base font-bold text-[var(--navy)] font-display">
-                  Active Timetable Synchronized
-                </h3>
-                <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto mt-1">
-                  8 Corridors, 3 daily shifts (Morning, Afternoon, Evening) with live GPS adherence metrics.
-                </p>
+              {/* Search Bar */}
+              <div className="relative max-w-md">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--sapphire)]" />
+                <input
+                  type="text"
+                  value={searchSchedules}
+                  onChange={(e) => setSearchSchedules(e.target.value)}
+                  placeholder="Search schedules by route, bus, or shift..."
+                  className="input pl-10 text-xs w-full font-mono"
+                />
+              </div>
+
+              <div className="card overflow-hidden">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Route Code</th>
+                      <th>Corridor Name</th>
+                      <th>Assigned Bus</th>
+                      <th>Shift</th>
+                      <th>Departure</th>
+                      <th>Arrival</th>
+                      <th>Days</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredSchedules.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="text-center py-8 text-xs text-[var(--text-muted)]">
+                          No schedules matching your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredSchedules.map((sc) => (
+                        <tr key={sc.id}>
+                          <td className="font-mono text-xs font-bold text-[var(--sapphire)]">
+                            {sc.routeCode}
+                          </td>
+                          <td className="font-bold text-[var(--navy)]">{sc.routeName}</td>
+                          <td className="font-mono text-xs font-bold">{sc.bus}</td>
+                          <td className="text-xs font-semibold">{sc.shift}</td>
+                          <td className="font-mono text-xs">{sc.departureTime}</td>
+                          <td className="font-mono text-xs">{sc.arrivalTime}</td>
+                          <td className="text-xs text-[var(--text-secondary)]">{sc.days}</td>
+                          <td>
+                            <span className="badge badge-success">{sc.status}</span>
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => handleOpenEditModal("schedule", sc)}
+                                className="p-1.5 text-[var(--sapphire)] hover:bg-[var(--ice-blue-light)] rounded-lg transition-colors"
+                                title="Edit Schedule"
+                              >
+                                <Edit size={15} />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  handleOpenDeleteModal(
+                                    "schedule",
+                                    sc.id,
+                                    `Schedule for ${sc.routeCode} (${sc.shift})`
+                                  )
+                                }
+                                className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                title="Delete Schedule"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
@@ -719,16 +1371,16 @@ export default function AdminDashboardPage() {
                     <div key={bus.id} className="rounded-xl border border-[var(--ice-blue)] bg-[var(--off-white)] p-4">
                       <div className="flex items-center justify-between font-mono text-xs font-bold">
                         <span className="text-[var(--navy)]">{bus.bus_number}</span>
-                        <span className="text-[var(--sapphire)]">{bus.current_occupancy}/50</span>
+                        <span className="text-[var(--sapphire)]">{bus.current_occupancy}/{bus.capacity}</span>
                       </div>
                       <div className="mt-2 h-2 w-full rounded-full bg-[var(--ice-blue)] overflow-hidden">
                         <div
                           className="h-full bg-[var(--sapphire)] rounded-full"
-                          style={{ width: `${(bus.current_occupancy / 50) * 100}%` }}
+                          style={{ width: `${(bus.current_occupancy / bus.capacity) * 100}%` }}
                         />
                       </div>
                       <p className="mt-2 text-[10px] text-[var(--text-muted)] font-mono">
-                        Load Factor: {((bus.current_occupancy / 50) * 100).toFixed(0)}%
+                        Load Factor: {((bus.current_occupancy / bus.capacity) * 100).toFixed(0)}%
                       </p>
                     </div>
                   ))}
@@ -738,26 +1390,97 @@ export default function AdminDashboardPage() {
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: ATTENDANCE & QR
+              SECTION: ATTENDANCE & QR (SCANNER + DATE RANGE + SEARCH)
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "attendance" && (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-bold font-display text-[var(--navy)]">
-                    Boarding Attendance HUD
+                    Boarding Attendance HUD & Passes
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Bloom filter sub-millisecond membership verification check-ins.
+                    Bloom filter sub-millisecond membership verification check-ins and pass validations.
                   </p>
                 </div>
-                <span className="badge badge-success">Live Bloom Filter Synchronized</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => exportCsv("attendance_records", filteredAttendance)}
+                    className="btn btn-secondary btn-sm flex items-center gap-1.5"
+                  >
+                    <Download size={14} />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    onClick={() => setAdminScannerOpen(true)}
+                    className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-md"
+                  >
+                    <Camera size={14} />
+                    <span>Scan QR Pass</span>
+                  </button>
+                </div>
               </div>
 
+              {/* Filters Container: Search & Date Range */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center bg-white p-4 rounded-2xl border border-[var(--powder-blue)]">
+                {/* Search Bar */}
+                <div className="md:col-span-5 relative">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--sapphire)]" />
+                  <input
+                    type="text"
+                    value={searchAttendance}
+                    onChange={(e) => setSearchAttendance(e.target.value)}
+                    placeholder="Search by student, roll number, or bus..."
+                    className="input pl-10 text-xs w-full font-mono"
+                  />
+                </div>
+
+                {/* Date Range: From */}
+                <div className="md:col-span-3 flex items-center gap-2">
+                  <span className="text-xs font-semibold text-[var(--navy)] shrink-0">From:</span>
+                  <input
+                    type="date"
+                    value={attendanceStartDate}
+                    onChange={(e) => setAttendanceStartDate(e.target.value)}
+                    className="input text-xs w-full font-mono py-1.5"
+                  />
+                </div>
+
+                {/* Date Range: To */}
+                <div className="md:col-span-3 flex items-center gap-2">
+                  <span className="text-xs font-semibold text-[var(--navy)] shrink-0">To:</span>
+                  <input
+                    type="date"
+                    value={attendanceEndDate}
+                    onChange={(e) => setAttendanceEndDate(e.target.value)}
+                    className="input text-xs w-full font-mono py-1.5"
+                  />
+                </div>
+
+                {/* Reset Button */}
+                <div className="md:col-span-1 flex justify-end">
+                  {(attendanceStartDate || attendanceEndDate || searchAttendance) && (
+                    <button
+                      onClick={() => {
+                        setAttendanceStartDate("");
+                        setAttendanceEndDate("");
+                        setSearchAttendance("");
+                      }}
+                      className="p-2 text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors"
+                      title="Reset Filters"
+                    >
+                      <RotateCcw size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Attendance Table */}
               <div className="card overflow-hidden">
                 <table className="data-table">
                   <thead>
                     <tr>
+                      <th>Date</th>
                       <th>Time</th>
                       <th>Student</th>
                       <th>Roll Number</th>
@@ -767,20 +1490,25 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {[
-                      { time: "07:26 AM", name: "Bilal Khan", roll: "FA23-BCS-001", bus: "BUS-01", method: "TOTP Dynamic QR", result: "Verified (140 μs)" },
-                      { time: "07:24 AM", name: "Ayesha Malik", roll: "FA23-BCS-042", bus: "BUS-02", method: "TOTP Dynamic QR", result: "Verified (110 μs)" },
-                      { time: "07:21 AM", name: "Hamza Tariq", roll: "SP22-BSE-019", bus: "BUS-01", method: "TOTP Dynamic QR", result: "Verified (95 μs)" },
-                    ].map((row, idx) => (
-                      <tr key={idx}>
-                        <td className="font-mono text-xs">{row.time}</td>
-                        <td className="font-bold text-[var(--navy)]">{row.name}</td>
-                        <td className="font-mono text-xs">{row.roll}</td>
-                        <td className="font-mono text-xs font-bold text-[var(--sapphire)]">{row.bus}</td>
-                        <td className="text-xs">{row.method}</td>
-                        <td className="text-xs font-mono font-bold text-emerald-600">{row.result}</td>
+                    {filteredAttendance.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-8 text-xs text-[var(--text-muted)]">
+                          No attendance records found between the selected dates and criteria.
+                        </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredAttendance.map((row) => (
+                        <tr key={row.id}>
+                          <td className="font-mono text-xs text-[var(--navy)] font-bold">{row.date}</td>
+                          <td className="font-mono text-xs">{row.time}</td>
+                          <td className="font-bold text-[var(--navy)]">{row.name}</td>
+                          <td className="font-mono text-xs">{row.roll}</td>
+                          <td className="font-mono text-xs font-bold text-[var(--sapphire)]">{row.bus}</td>
+                          <td className="text-xs">{row.method}</td>
+                          <td className="text-xs font-mono font-bold text-emerald-600">{row.result}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -798,88 +1526,106 @@ export default function AdminDashboardPage() {
                     Live Regional Fleet Map
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    WebSocket telemetry for all active campus buses.
+                    Sub-second WebSocket telemetry with live GPS vehicle vectors.
                   </p>
                 </div>
+                <span className="badge badge-success">Telemetry Stream Active (WSS)</span>
               </div>
 
-              <div className="h-[520px] w-full rounded-2xl overflow-hidden border border-[var(--powder-blue)] shadow-md">
+              <div className="card p-4 h-[600px] w-full rounded-2xl overflow-hidden border border-[var(--powder-blue)]">
                 <LiveMap buses={buses} routes={routes} stops={stops} />
               </div>
             </div>
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: FEEDBACK VIEWER
+              SECTION: FEEDBACK
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "feedback" && (
             <div className="space-y-4">
-              <div>
-                <h2 className="text-xl font-bold font-display text-[var(--navy)]">
-                  Commuter Feedback & NLP Sentiment Viewer
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  VADER NLP sentiment classification on student ratings.
-                </p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold font-display text-[var(--navy)]">
+                    NLP Sentiment Analysis Stream
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Student commuter trip reviews classified by natural language processing models.
+                  </p>
+                </div>
+                <span className="badge badge-success">Positive Ratio: 86.4%</span>
               </div>
 
-              <div className="card overflow-hidden">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Rating</th>
-                      <th>Category</th>
-                      <th>Student Comment</th>
-                      <th>NLP Sentiment</th>
-                      <th>Score</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[
-                      { rating: "5/5", cat: "Punctuality", comment: "Bus arrived exactly at 7:25 AM at Faizabad. Very clean interior.", sentiment: "POSITIVE", score: "+0.84" },
-                      { rating: "4/5", cat: "Driving Safety", comment: "Safe driving during peak morning rush hour on Islamabad Highway.", sentiment: "POSITIVE", score: "+0.62" },
-                      { rating: "2/5", cat: "Overcrowding", comment: "Too many students standing in aisle after Zero Point stop.", sentiment: "NEGATIVE", score: "-0.54" },
-                    ].map((f, i) => (
-                      <tr key={i}>
-                        <td className="font-mono font-bold text-amber-500">{f.rating}</td>
-                        <td className="font-semibold text-xs">{f.cat}</td>
-                        <td className="text-xs">{f.comment}</td>
-                        <td>
-                          <span className={`badge ${f.sentiment === "POSITIVE" ? "badge-success" : "badge-danger"}`}>
-                            {f.sentiment}
-                          </span>
-                        </td>
-                        <td className="font-mono text-xs font-bold">{f.score}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    name: "Bilal Khan",
+                    route: "R-101",
+                    rating: 5,
+                    sentiment: "POSITIVE",
+                    score: "+0.85",
+                    comment: "The new AC coasters are always right on time at Faizabad! Driver is very courteous.",
+                    time: "15 min ago",
+                  },
+                  {
+                    name: "Sara Ahmed",
+                    route: "R-102",
+                    rating: 4,
+                    sentiment: "POSITIVE",
+                    score: "+0.62",
+                    comment: "QR code check-in saves so much time compared to last semester. Very convenient.",
+                    time: "1 hour ago",
+                  },
+                  {
+                    name: "Usman Ali",
+                    route: "R-104",
+                    rating: 2,
+                    sentiment: "NEGATIVE",
+                    score: "-0.44",
+                    comment: "Morning bus was slightly crowded around Koral chowk. Please add another shuttle.",
+                    time: "3 hours ago",
+                  },
+                ].map((fb, idx) => (
+                  <div key={idx} className="card p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-[var(--navy)]">{fb.name}</span>
+                      <span
+                        className={`badge ${
+                          fb.sentiment === "POSITIVE" ? "badge-success" : "badge-danger"
+                        }`}
+                      >
+                        {fb.sentiment} ({fb.score})
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[var(--text-secondary)] italic leading-relaxed">
+                      &ldquo;{fb.comment}&rdquo;
+                    </p>
+
+                    <div className="pt-2 border-t border-[var(--ice-blue)] flex items-center justify-between text-[11px] text-[var(--text-muted)] font-mono">
+                      <span>{fb.route}</span>
+                      <span>{fb.time}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: NOTIFICATIONS DISPATCH
+              SECTION: NOTIFICATIONS
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "notifications" && (
-            <div className="max-w-2xl mx-auto space-y-6">
+            <div className="space-y-6">
               <div>
                 <h2 className="text-xl font-bold font-display text-[var(--navy)]">
-                  Campus Broadcast Notification Dispatcher
+                  Emergency Broadcast & Dispatch
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Send high-priority alerts to all students, specific route corridors, or drivers.
+                  Send high-priority transit alerts directly to student and driver devices.
                 </p>
               </div>
 
-              {notifSent && (
-                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800 flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-emerald-600" />
-                  <span>Broadcast dispatched to target commuter channel!</span>
-                </div>
-              )}
-
-              <div className="card p-6">
+              <div className="card p-6 max-w-2xl">
                 <form onSubmit={handleSendNotification} className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
@@ -890,47 +1636,52 @@ export default function AdminDashboardPage() {
                       onChange={(e) => setNotifTarget(e.target.value)}
                       className="input text-xs"
                     >
-                      <option value="ALL">All Commuters & Drivers</option>
-                      <option value="R-101">Route R-101 (Islamabad Highway)</option>
-                      <option value="R-102">Route R-102 (Peshawar Road)</option>
-                      <option value="DRIVERS">All Active Drivers</option>
+                      <option value="ALL">All Commuters & Drivers (Campus-Wide)</option>
+                      <option value="STUDENTS">Students Only</option>
+                      <option value="DRIVERS">Drivers Only</option>
+                      <option value="R-101">Route R-101 Passengers</option>
+                      <option value="R-102">Route R-102 Passengers</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
-                      Notification Title
+                      Broadcast Title
                     </label>
                     <input
                       type="text"
                       required
                       value={notifTitle}
                       onChange={(e) => setNotifTitle(e.target.value)}
-                      placeholder="e.g. Weather Advisory / Departure Timing Update"
+                      placeholder="e.g. Weather Alert: 10-Minute Fog Delay"
                       className="input text-xs"
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
-                      Message Body
+                      Broadcast Message
                     </label>
                     <textarea
                       rows={4}
                       required
                       value={notifMessage}
                       onChange={(e) => setNotifMessage(e.target.value)}
-                      placeholder="Enter broadcast message text..."
+                      placeholder="Type priority operational dispatch message..."
                       className="input text-xs"
                     />
                   </div>
 
-                  <button
-                    type="submit"
-                    className="btn btn-primary btn-sm w-full py-2.5 flex items-center justify-center gap-2"
-                  >
-                    <Send className="h-4 w-4" />
-                    <span>Send Broadcast Alert</span>
+                  {notifSent && (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle size={16} className="text-emerald-600" />
+                      <span>Broadcast alert successfully dispatched via WebSocket channel layer!</span>
+                    </div>
+                  )}
+
+                  <button type="submit" className="btn btn-primary btn-sm flex items-center gap-2 shadow-md">
+                    <Send size={14} />
+                    <span>Send Broadcast Notification</span>
                   </button>
                 </form>
               </div>
@@ -941,62 +1692,71 @@ export default function AdminDashboardPage() {
               SECTION: REPORTS GENERATOR
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "reports" && (
-            <div className="max-w-2xl mx-auto space-y-6">
+            <div className="space-y-4">
               <div>
                 <h2 className="text-xl font-bold font-display text-[var(--navy)]">
-                  Executive Reports Generator
+                  Audit Reports & Compliance
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Export semester attendance audits, fleet fuel consumption, and route telemetry logs.
+                  Export transport compliance, fuel burn metrics, and commuter logs.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="card p-6 space-y-3">
-                  <FileText className="h-8 w-8 text-[var(--sapphire)]" />
-                  <h3 className="text-base font-bold text-[var(--navy)] font-display">
-                    Student Attendance Audit
-                  </h3>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    Complete monthly check-in history with Bloom Filter microsecond timestamps.
-                  </p>
-                  <button
-                    onClick={() => exportCsv("attendance_audit_oct_2026", students)}
-                    className="btn btn-primary btn-sm w-full flex items-center justify-center gap-2"
-                  >
-                    <Download size={14} />
-                    <span>Download CSV Audit</span>
-                  </button>
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    title: "Monthly Commuter Ledger",
+                    desc: "Full roster of student rides, attendance stamps, and route allocations.",
+                    type: "students",
+                  },
+                  {
+                    title: "Fleet Telemetry Adherence",
+                    desc: "Corridor punctuality, driver speed violations, and idle durations.",
+                    type: "buses",
+                  },
+                  {
+                    title: "Driver Service Audit",
+                    desc: "Duty shift durations, student feedback scores, and SOS incident reports.",
+                    type: "drivers",
+                  },
+                ].map((rep, idx) => (
+                  <div key={idx} className="card p-6 flex flex-col justify-between">
+                    <div>
+                      <FileText className="h-8 w-8 text-[var(--sapphire)] mb-3" />
+                      <h3 className="text-base font-bold text-[var(--navy)] font-display">
+                        {rep.title}
+                      </h3>
+                      <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
+                        {rep.desc}
+                      </p>
+                    </div>
 
-                <div className="card p-6 space-y-3">
-                  <FileText className="h-8 w-8 text-[var(--sapphire)]" />
-                  <h3 className="text-base font-bold text-[var(--navy)] font-display">
-                    Fleet Telemetry & Mileage
-                  </h3>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    Daily distance kilometers, average speeds, and estimated fuel expenditures.
-                  </p>
-                  <button
-                    onClick={() => exportCsv("fleet_telemetry_report", buses)}
-                    className="btn btn-primary btn-sm w-full flex items-center justify-center gap-2"
-                  >
-                    <Download size={14} />
-                    <span>Download CSV Report</span>
-                  </button>
-                </div>
+                    <button
+                      onClick={() =>
+                        exportCsv(
+                          rep.title.toLowerCase().replace(/ /g, "_"),
+                          rep.type === "students" ? students : rep.type === "buses" ? buses : driversList
+                        )
+                      }
+                      className="mt-6 btn btn-secondary btn-sm flex items-center justify-center gap-1.5"
+                    >
+                      <Download size={14} />
+                      <span>Download CSV</span>
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
           {/* ═══════════════════════════════════════════════════════════════
-              SECTION: ANALYTICS (IDS DATA SCIENCE SUITE)
+              SECTION: IDS DATA SCIENCE SUITE
               ═══════════════════════════════════════════════════════════════ */}
           {activeSection === "analytics" && (
             <div className="space-y-6">
               <div>
                 <h2 className="text-xl font-bold font-display text-[var(--navy)]">
-                  IDS Data Science & Telemetry Suite
+                  IDS Data Science & Analytics Suite
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
                   Machine learning demand forecasting, DBSCAN bottleneck discovery, and SimPy Digital Twin.
@@ -1130,88 +1890,395 @@ export default function AdminDashboardPage() {
         </main>
       </div>
 
-      {/* CRUD Create/Edit Modal */}
+      {/* ═══════════════════════════════════════════════════════════════════
+          UNIVERSAL CRUD MODAL (ADD & EDIT)
+          ═══════════════════════════════════════════════════════════════════ */}
       {crudModalOpen && (
         <div className="modal-overlay" onClick={() => setCrudModalOpen(false)}>
           <div
-            className="modal-content max-w-md p-6"
+            className="modal-content max-w-md p-6 relative animate-[modalSlideUp_0.25s_ease-out]"
             onClick={(e) => e.stopPropagation()}
           >
+            <button
+              onClick={() => setCrudModalOpen(false)}
+              className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--ice-blue-light)] text-[var(--navy)] hover:bg-[var(--ice-blue)]"
+            >
+              <X size={16} />
+            </button>
+
             <h3 className="text-lg font-bold text-[var(--navy)] font-display mb-1">
-              Add New {crudType === "student" ? "Student" : "Driver"}
+              {crudMode === "add" ? "Add New" : "Edit"}{" "}
+              {crudType === "student"
+                ? "Student"
+                : crudType === "driver"
+                ? "Driver"
+                : crudType === "bus"
+                ? "Shuttle Bus"
+                : crudType === "route"
+                ? "Corridor Route"
+                : "Transit Schedule"}
             </h3>
             <p className="text-xs text-[var(--text-secondary)] mb-4">
-              Enter official credentials for university transport authorization.
+              Enter details below. Information will be saved to fleet memory.
             </p>
 
-            <form onSubmit={handleCreateRecord} className="space-y-3.5">
+            <form onSubmit={handleSaveRecord} className="space-y-3.5">
+              {/* Field 1: Name / Title */}
               <div>
                 <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
-                  Full Name
+                  {crudType === "student"
+                    ? "Full Name"
+                    : crudType === "driver"
+                    ? "Driver Full Name"
+                    : crudType === "bus"
+                    ? "Bus Number / ID"
+                    : crudType === "route"
+                    ? "Route Full Name"
+                    : "Route Code"}
                 </label>
                 <input
                   type="text"
                   required
                   value={crudForm.name}
                   onChange={(e) => setCrudForm({ ...crudForm, name: e.target.value })}
-                  placeholder="e.g. Usman Ali"
+                  placeholder={
+                    crudType === "student"
+                      ? "e.g. Mahnoor Tariq"
+                      : crudType === "driver"
+                      ? "e.g. Tariq Mehmood"
+                      : crudType === "bus"
+                      ? "e.g. BUS-05"
+                      : crudType === "route"
+                      ? "e.g. Peshawar Road Express"
+                      : "e.g. R-101"
+                  }
                   className="input text-xs"
                 />
               </div>
 
+              {/* Field 2: Code / Plate / License / Route Name */}
               <div>
                 <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
-                  {crudType === "student" ? "Roll Number" : "License Number"}
+                  {crudType === "student"
+                    ? "Roll Number"
+                    : crudType === "driver"
+                    ? "License Number"
+                    : crudType === "bus"
+                    ? "Registration Plate"
+                    : crudType === "route"
+                    ? "Route Code"
+                    : "Corridor Name"}
                 </label>
                 <input
                   type="text"
                   required
                   value={crudForm.code}
                   onChange={(e) => setCrudForm({ ...crudForm, code: e.target.value })}
-                  placeholder={crudType === "student" ? "FA23-BCS-099" : "ISB-DL-11223"}
+                  placeholder={
+                    crudType === "student"
+                      ? "e.g. FA23-BCS-099"
+                      : crudType === "driver"
+                      ? "e.g. ISB-DL-11223"
+                      : crudType === "bus"
+                      ? "e.g. ICT-105"
+                      : crudType === "route"
+                      ? "e.g. R-105"
+                      : "e.g. Rawalpindi Express"
+                  }
                   className="input text-xs font-mono"
                 />
               </div>
 
+              {/* Field 3: Assigned Route / Assigned Bus / Model / Origin */}
               <div>
                 <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
-                  {crudType === "student" ? "Assigned Route" : "Assigned Bus"}
+                  {crudType === "student"
+                    ? "Assigned Route"
+                    : crudType === "driver"
+                    ? "Assigned Bus"
+                    : crudType === "bus"
+                    ? "Vehicle Model"
+                    : crudType === "route"
+                    ? "Origin Stop"
+                    : "Assigned Bus"}
                 </label>
                 <input
                   type="text"
                   value={crudForm.field3}
                   onChange={(e) => setCrudForm({ ...crudForm, field3: e.target.value })}
-                  placeholder={crudType === "student" ? "R-101" : "BUS-01"}
+                  placeholder={
+                    crudType === "student"
+                      ? "e.g. R-101"
+                      : crudType === "driver"
+                      ? "e.g. BUS-01"
+                      : crudType === "bus"
+                      ? "e.g. Toyota Coaster Deluxe"
+                      : crudType === "route"
+                      ? "e.g. Saddar Metro Station"
+                      : "e.g. BUS-01"
+                  }
                   className="input text-xs"
                 />
               </div>
 
+              {/* Field 4: Pickup Stop / Route / Capacity / Destination / Shift */}
               <div>
                 <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
-                  {crudType === "student" ? "Pickup Stop" : "Phone Number"}
+                  {crudType === "student"
+                    ? "Pickup Stop"
+                    : crudType === "driver"
+                    ? "Assigned Route"
+                    : crudType === "bus"
+                    ? "Seating Capacity"
+                    : crudType === "route"
+                    ? "Destination Stop"
+                    : "Shift Time Window"}
                 </label>
                 <input
                   type="text"
                   value={crudForm.field4}
                   onChange={(e) => setCrudForm({ ...crudForm, field4: e.target.value })}
-                  placeholder={crudType === "student" ? "Faizabad" : "+92 300 1234567"}
+                  placeholder={
+                    crudType === "student"
+                      ? "e.g. Faizabad"
+                      : crudType === "driver"
+                      ? "e.g. R-101"
+                      : crudType === "bus"
+                      ? "e.g. 50"
+                      : crudType === "route"
+                      ? "e.g. Campus Terminal"
+                      : "e.g. Morning (07:00 AM)"
+                  }
                   className="input text-xs"
                 />
               </div>
 
-              <div className="pt-2 flex gap-2">
+              {/* Field 5: Phone / Distance / Departure */}
+              {(crudType === "driver" || crudType === "route" || crudType === "schedule") && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
+                    {crudType === "driver"
+                      ? "Phone Number"
+                      : crudType === "route"
+                      ? "Total Distance (km)"
+                      : "Departure Time"}
+                  </label>
+                  <input
+                    type="text"
+                    value={crudForm.field5}
+                    onChange={(e) => setCrudForm({ ...crudForm, field5: e.target.value })}
+                    placeholder={
+                      crudType === "driver"
+                        ? "e.g. +92 300 1234567"
+                        : crudType === "route"
+                        ? "e.g. 16.5"
+                        : "e.g. 07:15 AM"
+                    }
+                    className="input text-xs"
+                  />
+                </div>
+              )}
+
+              {/* Status Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
+                  Operational Status
+                </label>
+                <select
+                  value={crudForm.status}
+                  onChange={(e) => setCrudForm({ ...crudForm, status: e.target.value })}
+                  className="input text-xs"
+                >
+                  {crudType === "driver" ? (
+                    <>
+                      <option value="On Duty">On Duty</option>
+                      <option value="Off Duty">Off Duty</option>
+                    </>
+                  ) : crudType === "bus" ? (
+                    <>
+                      <option value="EN_ROUTE">EN_ROUTE (Active)</option>
+                      <option value="DELAYED">DELAYED</option>
+                      <option value="INACTIVE">INACTIVE</option>
+                      <option value="MAINTENANCE">MAINTENANCE</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="Active">Active</option>
+                      <option value="Suspended">Suspended</option>
+                    </>
+                  )}
+                </select>
+              </div>
+
+              <div className="pt-3 flex gap-2">
                 <button
                   type="button"
                   onClick={() => setCrudModalOpen(false)}
-                  className="btn btn-secondary btn-sm flex-1"
+                  className="btn btn-secondary btn-sm flex-1 text-xs"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary btn-sm flex-1">
-                  Save Record
+                <button type="submit" className="btn btn-primary btn-sm flex-1 text-xs shadow-md">
+                  {crudMode === "add" ? "Save Record" : "Update Record"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════════
+          DELETE CONFIRMATION WARNING MODAL
+          ═══════════════════════════════════════════════════════════════════ */}
+      {deleteModalOpen && itemToDelete && (
+        <div className="modal-overlay" onClick={() => setDeleteModalOpen(false)}>
+          <div
+            className="modal-content max-w-sm p-6 text-center animate-[modalSlideUp_0.25s_ease-out] relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <h3 className="text-lg font-bold text-[var(--navy)] font-display">
+              Confirm Deletion
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-2 leading-relaxed">
+              Are you sure you want to permanently delete <strong>{itemToDelete.name}</strong>? This action cannot be undone.
+            </p>
+            <div className="mt-6 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeleteModalOpen(false)}
+                className="btn btn-secondary btn-sm flex-1 text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="btn btn-sm flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs transition-colors shadow-md"
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════════
+          ADMIN SCANNER TOOL HUD MODAL
+          ═══════════════════════════════════════════════════════════════════ */}
+      {adminScannerOpen && (
+        <div className="modal-overlay" onClick={() => setAdminScannerOpen(false)}>
+          <div
+            className="modal-content max-w-md p-6 relative animate-[modalSlideUp_0.25s_ease-out]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setAdminScannerOpen(false)}
+              className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--ice-blue-light)] text-[var(--navy)] hover:bg-[var(--ice-blue)]"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="flex items-center gap-3 pb-3 border-b border-[var(--ice-blue)] mb-4">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--sapphire)] text-white flex items-center justify-center shadow-md">
+                <Camera size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[var(--navy)] font-display">
+                  Admin QR Scanner HUD
+                </h3>
+                <p className="text-xs font-mono text-[var(--sapphire)]">
+                  Bloom Filter Fast-Path Verification (&lt; 200 ns)
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {/* Mock Viewfinder */}
+              <div className="relative h-40 rounded-2xl bg-[var(--navy)] flex flex-col items-center justify-center overflow-hidden border-2 border-[var(--sapphire)]">
+                <div className="w-24 h-24 border-2 border-dashed border-[var(--ice-blue)] rounded-xl flex items-center justify-center relative">
+                  <div className="w-full h-0.5 bg-red-500 absolute top-1/2 -translate-y-1/2 animate-pulse" />
+                  <Camera className="h-8 w-8 text-white/40" />
+                </div>
+                <span className="text-[10px] font-mono text-[var(--powder-blue)] mt-2">
+                  Target Dynamic TOTP QR Code
+                </span>
+              </div>
+
+              {adminScanFeedback && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2 animate-[modalSlideUp_0.2s_ease-out]">
+                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                  <span>{adminScanFeedback}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleAdminScanSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
+                    Commuter Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={adminScanName}
+                    onChange={(e) => setAdminScanName(e.target.value)}
+                    placeholder="e.g. Mahnoor Tariq"
+                    className="input text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
+                      Roll Number
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={adminScanRoll}
+                      onChange={(e) => setAdminScanRoll(e.target.value)}
+                      placeholder="FA23-BCS-055"
+                      className="input text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--navy)] uppercase tracking-wider mb-1 font-mono">
+                      Vehicle Shuttle
+                    </label>
+                    <select
+                      value={adminScanBus}
+                      onChange={(e) => setAdminScanBus(e.target.value)}
+                      className="input text-xs font-mono"
+                    >
+                      <option value="BUS-01">BUS-01</option>
+                      <option value="BUS-02">BUS-02</option>
+                      <option value="BUS-03">BUS-03</option>
+                      <option value="BUS-04">BUS-04</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdminScannerOpen(false)}
+                    className="btn btn-secondary btn-sm flex-1 text-xs"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={adminScanSimulating}
+                    className="btn btn-primary btn-sm flex-1 text-xs flex items-center justify-center gap-1.5 shadow-md"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>{adminScanSimulating ? "Verifying..." : "Verify & Check-In"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}

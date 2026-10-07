@@ -19,6 +19,7 @@ env = environ.Env(
     ENVIRONMENT=(str, "development"),
 )
 environ.Env.read_env(os.path.join(BASE_DIR.parent, ".env"), overrides=False)
+environ.Env.read_env(os.path.join(BASE_DIR, ".env"), overrides=True)
 
 # ─── Security ───
 SECRET_KEY = env("SECRET_KEY", default="django-insecure-dev-local-secret-key-uniride-2026")
@@ -79,8 +80,9 @@ TEMPLATES = [
 WSGI_APPLICATION = "uniride.wsgi.application"
 ASGI_APPLICATION = "uniride.asgi.application"
 
-# ─── Database (PostgreSQL 16 via Supabase / Docker) ───
-DATABASE_URL = env("DATABASE_URL", default="postgresql://postgres:postgres@localhost:5432/uniride_db")
+# ─── Database (PostgreSQL 16 via Supabase / Docker or local SQLite) ───
+DEFAULT_DB_URL = f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
+DATABASE_URL = env("DATABASE_URL", default=DEFAULT_DB_URL)
 
 DATABASES = {
     "default": dj_database_url.parse(DATABASE_URL, conn_max_age=600),
