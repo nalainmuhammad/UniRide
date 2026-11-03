@@ -188,7 +188,9 @@ export default function FeaturesShowcase() {
             >
               <TabIcon
                 className={`h-4 w-4 transition-colors ${
-                  isSelected ? "text-[var(--ice-blue)]" : "text-[var(--sapphire)]"
+                  isSelected
+                    ? "text-[var(--ice-blue)]"
+                    : "text-[var(--sapphire)]"
                 }`}
               />
               <span>{feat.shortLabel}</span>
@@ -228,7 +230,10 @@ export default function FeaturesShowcase() {
 
             <ul className="space-y-3 pt-2">
               {current.points.map((pt, i) => (
-                <li key={i} className="flex items-start gap-3 text-xs sm:text-sm text-[var(--navy)]">
+                <li
+                  key={i}
+                  className="flex items-start gap-3 text-xs sm:text-sm text-[var(--navy)]"
+                >
                   <CheckCircle className="h-5 w-5 text-[var(--sapphire)] shrink-0 mt-0.5" />
                   <span>{pt}</span>
                 </li>
@@ -243,10 +248,7 @@ export default function FeaturesShowcase() {
                 <span>Experience {current.shortLabel}</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link
-                href="/schedules"
-                className="btn btn-secondary btn-sm"
-              >
+              <Link href="/schedules" className="btn btn-secondary btn-sm">
                 View Live Corridor Schedules
               </Link>
             </div>
@@ -264,14 +266,20 @@ export default function FeaturesShowcase() {
               </span>
 
               <p className="text-xs text-[var(--text-secondary)] mt-2">
-                Engineered for maximum academic efficiency and zero latency buffering across all campus routes.
+                Engineered for maximum academic efficiency and zero latency
+                buffering across all campus routes.
               </p>
 
               {/* 3 Metric Counters */}
               <div className="mt-6 pt-6 border-t border-[var(--ice-blue)] grid grid-cols-3 gap-2 font-mono">
                 {current.metrics.map((m) => (
-                  <div key={m.label} className="p-2 rounded-xl bg-white/70 border border-[var(--ice-blue)]">
-                    <span className="text-[10px] text-[var(--text-muted)] block">{m.label}</span>
+                  <div
+                    key={m.label}
+                    className="p-2 rounded-xl bg-white/70 border border-[var(--ice-blue)]"
+                  >
+                    <span className="text-[10px] text-[var(--text-muted)] block">
+                      {m.label}
+                    </span>
                     <span className="font-bold text-xs sm:text-sm text-[var(--navy)] block mt-0.5">
                       {m.value}
                     </span>

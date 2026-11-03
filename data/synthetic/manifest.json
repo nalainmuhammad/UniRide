@@ -1,0 +1,174 @@
+{
+  "synthetic": true,
+  "generator_version": 1,
+  "seed": 42,
+  "month": "2026-09",
+  "timezone": "Asia/Karachi",
+  "files": {
+    "students.csv": {
+      "rows": 3000,
+      "columns": [
+        "user_id",
+        "roll_number",
+        "user__first_name",
+        "user__last_name",
+        "user__email",
+        "user__phone",
+        "rfid_card_uid",
+        "department",
+        "semester",
+        "assigned_route_id",
+        "assigned_bus_id",
+        "default_stop_id",
+        "address",
+        "emergency_contact",
+        "bus_pass_active",
+        "is_synthetic"
+      ],
+      "sha256": "edcd5ce3b5059c58b1ce4ffd1d7b9729e81312f6b9696224d51e555362169b4c"
+    },
+    "attendance.csv": {
+      "rows": 132000,
+      "columns": [
+        "student_id",
+        "schedule_id",
+        "bus_id",
+        "stop_id",
+        "date",
+        "boarded_at",
+        "status",
+        "weather",
+        "is_exam_day",
+        "delay_minutes",
+        "verification_method",
+        "is_synthetic"
+      ],
+      "sha256": "359b60c9f80d6f8c4961ff2dc1326be02888d2cdb556d9cbec5f62aed41061a1"
+    },
+    "service_calendar.csv": {
+      "rows": 30,
+      "columns": [
+        "date",
+        "is_operating_day",
+        "weather",
+        "is_exam_day",
+        "is_synthetic"
+      ],
+      "sha256": "9272068dfa3490de2c02a880f7ded12d386e099c019b2dd577d7eac0bd7909a1"
+    },
+    "routes.csv": {
+      "rows": 12,
+      "columns": [
+        "id",
+        "code",
+        "name",
+        "origin",
+        "destination",
+        "total_distance_km",
+        "estimated_duration_min"
+      ],
+      "sha256": "8b89bcf891026306b9106f3cf1da165740b997bd0e79c84947f1c7e09e30bc35"
+    },
+    "stops.csv": {
+      "rows": 49,
+      "columns": [
+        "id",
+        "code",
+        "name",
+        "latitude",
+        "longitude",
+        "address"
+      ],
+      "sha256": "92b55d78c05be7091534b42ee38d506516c35b4ccb6246b9605bcf8670271bf8"
+    },
+    "route_stops.csv": {
+      "rows": 60,
+      "columns": [
+        "route_id",
+        "stop_id",
+        "sequence_order",
+        "distance_from_start_km",
+        "estimated_minutes_from_start"
+      ],
+      "sha256": "462d5ab41115d8f43373d25990edcc424b0186e230727a75b597509e7bcedcbc"
+    },
+    "buses.csv": {
+      "rows": 60,
+      "columns": [
+        "id",
+        "bus_number",
+        "registration_plate",
+        "capacity",
+        "model_name",
+        "status"
+      ],
+      "sha256": "09986cc9431ea3d025165f37e4cdd6ee7d79bd590e2659743af97ee359e03588"
+    },
+    "drivers.csv": {
+      "rows": 60,
+      "columns": [
+        "user_id",
+        "user__first_name",
+        "user__last_name",
+        "license_number",
+        "experience_years",
+        "assigned_bus_id"
+      ],
+      "sha256": "49601b6f62abf71242ce036c7f2ea42598b0ce2cbc1a7290f8c665660dde23ee"
+    },
+    "schedules.csv": {
+      "rows": 120,
+      "columns": [
+        "id",
+        "bus_id",
+        "route_id",
+        "driver_id",
+        "shift_type",
+        "departure_time",
+        "expected_arrival_time",
+        "operating_days"
+      ],
+      "sha256": "46c31168f3012ed1e63cddfc69fbb8207a5462ad971df5c6d1982c7da871e141"
+    },
+    "driver_attendance.csv": {
+      "rows": 2640,
+      "columns": [
+        "driver_id",
+        "schedule_id",
+        "date",
+        "check_in_time",
+        "check_out_time"
+      ],
+      "sha256": "8e522cacea38a15fc0e27846aa56655f9480aad76ef038193aa134237761a8fa"
+    },
+    "gps_telemetry.csv": {
+      "rows": 31680,
+      "columns": [
+        "bus_id",
+        "route_id",
+        "latitude",
+        "longitude",
+        "speed",
+        "recorded_at",
+        "source"
+      ],
+      "sha256": "2f20d651f9b4350563f655a66cf6a4fc93d0990a53b9e428d8aaf5e764baaffb"
+    },
+    "feedback.csv": {
+      "rows": 900,
+      "columns": [
+        "student_id",
+        "bus_id",
+        "route_id",
+        "rating",
+        "category",
+        "comment",
+        "sentiment_score",
+        "sentiment_label",
+        "created_at"
+      ],
+      "sha256": "39b4d31421613351e2d9ed837e52b56ffc276e2507f4ba3ddd187e611fcc67d3"
+    }
+  },
+  "expected_attendance_rows": 132000
+}

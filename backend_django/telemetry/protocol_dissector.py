@@ -61,6 +61,12 @@ class WebSocketFrameDissector:
             offset += 4
 
         header_size_bytes = offset
+        if len(raw_bytes) < offset + payload_len:
+            return {"error": "Truncated frame payload"}
+        if opcode_num not in cls.OPCODE_MAP or rsv1 or rsv2 or rsv3:
+            return {"error": "Unsupported opcode or extension bits"}
+        if opcode_num >= 8 and (not fin or payload_len > 125):
+            return {"error": "Invalid control frame"}
         payload_data_raw = raw_bytes[offset:offset + payload_len]
 
         # Unmask payload if masked (RFC 6455 section 5.3)
@@ -151,10 +157,10 @@ class NetworkTelemetryAnalyzer:
     def get_metrics(self) -> Dict[str, Any]:
         if not self.rtt_history:
             return {
-                "avg_rtt_ms": 12.4,
-                "min_rtt_ms": 8.1,
-                "max_rtt_ms": 24.6,
-                "jitter_ms": 2.1,
+                "avg_rtt_ms": None,
+                "min_rtt_ms": None,
+                "max_rtt_ms": None,
+                "jitter_ms": None,
                 "samples_count": 0,
             }
 

@@ -20,9 +20,11 @@ export function Badge({
   else if (variant === "danger") variantClass = "badge-danger";
   else if (variant === "info") variantClass = "badge-info";
   else if (variant === "neutral")
-    variantClass = "bg-[var(--ice-blue-light)] text-[var(--navy)] border border-[var(--powder-blue)]";
+    variantClass =
+      "bg-[var(--ice-blue-light)] text-[var(--navy)] border border-[var(--powder-blue)]";
 
-  const sizeClass = size === "sm" ? "text-[10px] px-2 py-0.5" : "text-xs px-2.5 py-1";
+  const sizeClass =
+    size === "sm" ? "text-[10px] px-2 py-0.5" : "text-xs px-2.5 py-1";
 
   return (
     <span

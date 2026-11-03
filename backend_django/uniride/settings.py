@@ -9,6 +9,7 @@ from datetime import timedelta
 
 import environ
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 # ─── Base Directory ───
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -19,7 +20,7 @@ env = environ.Env(
     ENVIRONMENT=(str, "development"),
 )
 environ.Env.read_env(os.path.join(BASE_DIR.parent, ".env"), overrides=False)
-environ.Env.read_env(os.path.join(BASE_DIR, ".env"), overrides=True)
+environ.Env.read_env(os.path.join(BASE_DIR, ".env"), overrides=False)
 
 # ─── Security ───
 SECRET_KEY = env("SECRET_KEY", default="django-insecure-dev-local-secret-key-uniride-2026")
@@ -28,7 +29,6 @@ ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1", "0.
 
 # ─── Application Registry ───
 INSTALLED_APPS = [
-    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     # Third-party
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "channels",
     "drf_spectacular",
@@ -85,8 +86,12 @@ DEFAULT_DB_URL = f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
 DATABASE_URL = env("DATABASE_URL", default=DEFAULT_DB_URL)
 
 DATABASES = {
-    "default": dj_database_url.parse(DATABASE_URL, conn_max_age=600),
+    "default": dj_database_url.parse(DATABASE_URL, conn_max_age=0),
 }
+if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    database_path = Path(DATABASES["default"]["NAME"])
+    if not database_path.is_absolute() and str(database_path) != ":memory:":
+        DATABASES["default"]["NAME"] = str(BASE_DIR / database_path)
 
 # ─── Custom User Model ───
 AUTH_USER_MODEL = "core.User"
@@ -129,9 +134,10 @@ REST_FRAMEWORK = {
         "anon": "60/minute",
         "user": "300/minute",
     },
+    "URL_FORMAT_OVERRIDE": None,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
+    "PAGE_SIZE": 25,
     "EXCEPTION_HANDLER": "core.exceptions.rfc7807_exception_handler",
 }
 
@@ -187,7 +193,15 @@ else:
 
 # ─── C# DSA Microservice Connection ───
 DSA_SERVICE_URL = env("DSA_SERVICE_URL", default="http://localhost:5050")
-DSA_INTERNAL_API_KEY = env("DSA_INTERNAL_API_KEY", default="uniride-dsa-internal-secret-token-2026")
+DSA_INTERNAL_API_KEY = env("DSA_INTERNAL_API_KEY", default="")
+DSA_CA_CERT = env("DSA_CA_CERT", default="")
+DSA_CLIENT_CERT = env("DSA_CLIENT_CERT", default="")
+DSA_CLIENT_KEY = env("DSA_CLIENT_KEY", default="")
+ENABLE_SIMULATOR = env.bool("ENABLE_SIMULATOR", default=False)
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=CORS_ALLOWED_ORIGINS)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+REST_FRAMEWORK["DEFAULT_PAGINATION_CLASS"] = "core.pagination.StandardPagination"
 
 # ─── OpenAPI / Swagger ───
 SPECTACULAR_SETTINGS = {
@@ -199,9 +213,14 @@ SPECTACULAR_SETTINGS = {
 
 # ─── Security Headers (Production) ───
 if not DEBUG:
+    if SECRET_KEY.startswith("django-insecure") or len(SECRET_KEY) < 50:
+        raise ImproperlyConfigured("Production requires a random SECRET_KEY of at least 50 characters.")
+    if DATABASE_URL.startswith("sqlite") or not REDIS_URL:
+        raise ImproperlyConfigured("Production requires PostgreSQL and Redis.")
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-    SECURE_SSL_REDIRECT = True
+    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
+    SECURE_HSTS_PRELOAD = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_BROWSER_XSS_FILTER = True
@@ -213,7 +232,7 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {
         "json": {
-            "format": '{"timestamp":"%(asctime)s","level":"%(levelname)s","service":"uniride-backend","message":"%(message)s","module":"%(name)s"}',
+            "()": "core.logging.JsonFormatter",
         },
     },
     "handlers": {

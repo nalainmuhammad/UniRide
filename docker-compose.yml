@@ -1,103 +1,100 @@
-# ==============================================================================
-# UniRide (CTMS v2.0) - Local Development Multi-Container Orchestrator
-# Mirrors Production Stack: Supabase (Postgres+PostGIS), Upstash (Redis),
-# Railway (Django ASGI Backend + C# DSA Microservice)
-# ==============================================================================
-version: "3.9"
-
 services:
-  # ----------------------------------------------------------------------------
-  # 1. PostgreSQL 16 with PostGIS Spatial Extension (Mirrors Supabase)
-  # ----------------------------------------------------------------------------
   db:
-    image: postgis/postgis:16-3.4
-    container_name: uniride-postgres
-    restart: always
+    image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: uniride_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    networks:
-      - uniride-network
+      POSTGRES_DB: uniride
+      POSTGRES_USER: uniride
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/configure.py first}
+    volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d uniride_db"]
+      test: ["CMD-SHELL", "pg_isready -U uniride -d uniride"]
       interval: 5s
       timeout: 5s
-      retries: 5
-
-  # ----------------------------------------------------------------------------
-  # 2. Redis Cache & WebSocket Channel Layer (Mirrors Upstash)
-  # ----------------------------------------------------------------------------
+      retries: 15
   redis:
-    image: redis:7.2-alpine
-    container_name: uniride-redis
-    restart: always
-    ports:
-      - "6379:6379"
-    volumes:
-      - redisdata:/data
-    networks:
-      - uniride-network
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Run scripts/configure.py first}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes: [redisdata:/data]
     healthcheck:
-      test: ["CMD", "redis-ping"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
-      retries: 5
-
-  # ----------------------------------------------------------------------------
-  # 3. High-Performance C# .NET 10 DSA Microservice (Mirrors Railway Private Svc)
-  # ----------------------------------------------------------------------------
-  dsa-service:
-    build:
-      context: ./dsa_service_csharp
-      dockerfile: Dockerfile
-    container_name: uniride-dsa-service
+      retries: 15
+  dsa:
+    build: ./dsa_service_csharp
     restart: unless-stopped
-    ports:
-      - "5050:5050"
     environment:
-      - ASPNETCORE_URLS=http://+:5050
-      - ASPNETCORE_ENVIRONMENT=Development
-    networks:
-      - uniride-network
-
-  # ----------------------------------------------------------------------------
-  # 4. Core Django 5.x ASGI Web Backend (Mirrors Railway Web Svc)
-  # ----------------------------------------------------------------------------
+      DSA_INTERNAL_API_KEY: ${DSA_INTERNAL_API_KEY:?Run scripts/configure.py first}
+      DSA_REQUIRE_MTLS: "true"
+      DSA_SERVER_CERT: /certs/server.crt
+      DSA_SERVER_KEY: /certs/server.key
+      DSA_CA_CERT: /certs/ca.crt
+    volumes:
+      - ./.local/certs/server.crt:/certs/server.crt:ro
+      - ./.local/certs/server.key:/certs/server.key:ro
+      - ./.local/certs/ca.crt:/certs/ca.crt:ro
   backend:
-    build:
-      context: ./backend_django
-      dockerfile: Dockerfile
-    container_name: uniride-django-backend
+    build: ./backend_django
     restart: unless-stopped
-    command: daphne -b 0.0.0.0 -p 8000 uniride.asgi:application
-    ports:
-      - "8000:8000"
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && exec uvicorn uniride.asgi:application --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
     environment:
-      - DEBUG=True
-      - SECRET_KEY=django-insecure-dev-local-secret-key-uniride-2026
-      - DATABASE_URL=postgresql://postgres:postgrespassword@db:5432/uniride_db
-      - REDIS_URL=redis://redis:6379/0
-      - DSA_SERVICE_URL=http://dsa-service:5050
-      - CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+      DEBUG: "False"
+      SECRET_KEY: ${SECRET_KEY:?Run scripts/configure.py first}
+      DATABASE_URL: postgresql://uniride:${POSTGRES_PASSWORD}@db:5432/uniride
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      DSA_SERVICE_URL: https://dsa:5050
+      DSA_INTERNAL_API_KEY: ${DSA_INTERNAL_API_KEY}
+      DSA_CA_CERT: /certs/ca.crt
+      DSA_CLIENT_CERT: /certs/client.crt
+      DSA_CLIENT_KEY: /certs/client.key
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+      CSRF_TRUSTED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+      SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-False}
+      DEMO_PRIVATE_DIR: /data/private
+      ENABLE_SIMULATOR: ${ENABLE_SIMULATOR:-False}
+    volumes:
+      - staticfiles:/app/staticfiles
+      - demo-output:/data
+      - ./.local/certs/client.crt:/certs/client.crt:ro
+      - ./.local/certs/client.key:/certs/client.key:ro
+      - ./.local/certs/ca.crt:/certs/ca.crt:ro
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      dsa-service:
-        condition: service_started
-    networks:
-      - uniride-network
-
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      dsa: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/health/', headers={'X-Forwarded-Proto':'https'}))"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend: {condition: service_healthy}
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-8080}:80", "${HTTPS_PORT:-443}:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-http://localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - staticfiles:/srv/static:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [frontend, backend]
 volumes:
   pgdata:
   redisdata:
+  staticfiles:
+  demo-output:
+  caddydata:
+  caddyconfig:
 
-networks:
-  uniride-network:
-    driver: bridge

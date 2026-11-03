@@ -4,7 +4,13 @@ import React, { useEffect, useRef, useState } from "react";
 
 interface ScrollRevealProps {
   children: React.ReactNode;
-  animation?: "fade-up" | "fade-down" | "fade-left" | "fade-right" | "zoom-in" | "fade";
+  animation?:
+    | "fade-up"
+    | "fade-down"
+    | "fade-left"
+    | "fade-right"
+    | "zoom-in"
+    | "fade";
   delay?: number;
   duration?: number;
   threshold?: number;
@@ -38,7 +44,7 @@ export default function ScrollReveal({
       {
         threshold,
         rootMargin: "0px 0px -40px 0px",
-      }
+      },
     );
 
     observer.observe(el);

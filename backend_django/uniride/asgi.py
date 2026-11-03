@@ -15,12 +15,13 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "uniride.settings")
 django_asgi_app = get_asgi_application()
 
 from telemetry.routing import websocket_urlpatterns  # noqa: E402
+from telemetry.middleware import JWTWebSocketMiddleware
+from channels.security.websocket import OriginValidator
+from django.conf import settings
 
 application = ProtocolTypeRouter(
     {
         "http": django_asgi_app,
-        "websocket": AllowedHostsOriginValidator(
-            AuthMiddlewareStack(URLRouter(websocket_urlpatterns))
-        ),
+        "websocket": OriginValidator(JWTWebSocketMiddleware(URLRouter(websocket_urlpatterns)), settings.CORS_ALLOWED_ORIGINS),
     }
 )

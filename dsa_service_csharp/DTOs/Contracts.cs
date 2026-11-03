@@ -82,3 +82,12 @@ public record GenStatsDTO(int Generation, double BestFitness, double AvgFitness)
 // ──────────────────────── Health Check ─────────────────────────────────────
 
 public record HealthResponse(string Service, string Status, string Version, DateTime Timestamp);
+
+public record SnapshotRouteRequest(int StartNode, int GoalNode, List<NodeDTO> Nodes, List<EdgeDTO> Edges, string Algorithm = "astar");
+public record CapacityCandidate(int BusId, int Capacity);
+public record StudentCandidate(int StudentId);
+public record SnapshotAllocationRequest(List<CapacityCandidate> Buses, List<StudentCandidate> Students);
+public record SnapshotNearestRequest(double Latitude, double Longitude, List<StopDTO> Stops, int K = 3);
+public record SnapshotSearchRequest(string Query, List<string> Words, int MaxResults = 5);
+public record SnapshotBloomRequest(string Token, List<string> ActiveTokens);
+public record SnapshotEvolveRequest(List<StopDTO> Stops, int Generations = 100, int PopulationSize = 40, double MutationRate = .1);

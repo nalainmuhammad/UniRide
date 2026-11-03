@@ -15,32 +15,16 @@ from .causal_engine import causal_engine
 
 
 class AttendancePredictorTests(TestCase):
-    """Tests Random Forest demand forecasting."""
+    """An empty database must never produce invented model results."""
+    def test_empty_training_data_is_explicit(self):
+        result = predictor.predict_route_demand(1, date(2026, 10, 5))
+        self.assertEqual(result["status"], "INSUFFICIENT_DATA")
+        self.assertNotIn("total_predicted_passengers", result)
 
-    def test_predict_weekday_demand(self):
-        # Monday = high demand
-        result = predictor.predict_route_demand(1, date(2026, 10, 5))  # Monday
-        self.assertIn("total_predicted_passengers", result)
-        self.assertGreater(result["total_predicted_passengers"], 0)
-        self.assertIn("recommended_bus_count", result)
-        self.assertIn("stops_breakdown", result)
-
-    def test_predict_weekend_low_demand(self):
-        # Sunday
-        result = predictor.predict_route_demand(1, date(2026, 10, 11))  # Sunday
-        self.assertIn("total_predicted_passengers", result)
-        # Weekend should be much lower
-        weekday = predictor.predict_route_demand(1, date(2026, 10, 5))
-        self.assertLess(result["total_predicted_passengers"], weekday["total_predicted_passengers"])
-
-    def test_absenteeism_risk_healthy(self):
-        result = predictor.predict_student_absenteeism_risk(1, 90, 100)
-        self.assertEqual(result["risk_level"], "HEALTHY")
-
-    def test_absenteeism_risk_critical(self):
-        result = predictor.predict_student_absenteeism_risk(2, 20, 100)
-        self.assertEqual(result["risk_level"], "CRITICAL")
-        self.assertTrue(result["intervention_recommended"])
+    def test_empty_risk_data_is_explicit(self):
+        from .attendance_predictor import predictor
+        result = predictor.student_risks()
+        self.assertEqual(result["status"], "INSUFFICIENT_DATA")
 
 
 class TrajectoryAnalyzerTests(TestCase):
@@ -50,8 +34,7 @@ class TrajectoryAnalyzerTests(TestCase):
         # Less than 4 slow points triggers fallback
         points = [{"latitude": 33.66, "longitude": 73.08, "speed": 8.0}]
         clusters = analyzer.discover_bottlenecks(points)
-        self.assertGreater(len(clusters), 0)
-        self.assertIn("congestion_severity", clusters[0])
+        self.assertEqual(clusters, [])
 
     def test_bottleneck_with_sufficient_data(self):
         # Generate 10 slow points near same location
@@ -74,8 +57,8 @@ class TrajectoryAnalyzerTests(TestCase):
 
     def test_harsh_braking_detection(self):
         trajectory = [
-            {"latitude": 33.60, "longitude": 73.00, "speed": 55.0, "timestamp": "T1"},
-            {"latitude": 33.61, "longitude": 73.01, "speed": 10.0, "timestamp": "T2"},
+            {"latitude": 33.60, "longitude": 73.00, "speed": 55.0, "timestamp": "2026-10-05T08:00:00+00:00"},
+            {"latitude": 33.61, "longitude": 73.01, "speed": 10.0, "timestamp": "2026-10-05T08:00:02+00:00"},
         ]
         anomalies = analyzer.detect_trajectory_anomalies(trajectory)
         harsh = [a for a in anomalies if a["type"] == "HARSH_BRAKING"]
@@ -187,3 +170,4 @@ class CausalEngineTests(TestCase):
         self.assertIn("dag_structure", result)
         self.assertEqual(len(result["dag_structure"]["nodes"]), 4)
         self.assertEqual(len(result["dag_structure"]["edges"]), 4)
+

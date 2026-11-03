@@ -1,3 +1,9 @@
+> **Implementation note — 27 October 2026:** This document preserves the original
+> proposal. Current behaviour, design decisions, executed checks and remaining
+> optional variants are recorded in [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md),
+> [DESIGN.md](DESIGN.md), and [VERIFICATION.md](VERIFICATION.md). Performance and
+> accuracy targets below are not measured guarantees.
+
 # UniRide CTMS v2.0 — Complete Frontend Redesign Plan
 
 > **Scope:** Full teardown and rebuild of the Next.js 15 frontend
@@ -309,4 +315,5 @@
 6. **Mobile-first responsive** — Off-canvas drawers and responsive tables for all screen widths.
 7. **Apple-level animations** — Subtle fade-ins, float animations, and scale transforms.
 8. **Generous spacing** — 24px-32px padding and clean whitespace hierarchy.
+
 

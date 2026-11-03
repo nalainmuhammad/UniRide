@@ -1,167 +1,276 @@
 "use client";
-
-import React, { useState } from "react";
-import { X, Camera, CheckCircle2, XCircle, Zap, Shield, RefreshCw } from "lucide-react";
-import { checkInAttendance } from "@/lib/api";
-
-interface DriverScannerModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  busId?: number;
+import jsQR from "jsqr";
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, Schedule } from "@/lib/api";
+import { Dialog } from "./RecordManager";
+interface PendingScan {
+  id: string;
+  qr_token: string;
+  schedule_id: number;
+  captured_at: string;
+  error?: string;
 }
-
+async function db() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open("uniride-offline", 1);
+    open.onupgradeneeded = () =>
+      open.result.createObjectStore("scans", { keyPath: "id" });
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+}
+async function queued() {
+  const store = await db();
+  return new Promise<PendingScan[]>((resolve, reject) => {
+    const req = store.transaction("scans").objectStore("scans").getAll();
+    req.onsuccess = () => {
+      resolve(req.result as PendingScan[]);
+      store.close();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+async function change(scan: PendingScan, remove = false) {
+  const store = await db();
+  return new Promise<void>((resolve, reject) => {
+    const tx = store.transaction("scans", "readwrite");
+    if (remove) tx.objectStore("scans").delete(scan.id);
+    else tx.objectStore("scans").put(scan);
+    tx.oncomplete = () => {
+      resolve();
+      store.close();
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+type Detector = {
+  detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
+};
+type DetectorConstructor = new (options: { formats: string[] }) => Detector;
 export default function DriverScannerModal({
-  isOpen,
+  schedule,
   onClose,
-  busId = 1,
-}: DriverScannerModalProps) {
-  const [scanning, setScanning] = useState(false);
-  const [scanResult, setScanResult] = useState<{
-    success: boolean;
-    name: string;
-    roll: string;
-    message: string;
-    latencyMicroseconds: number;
-  } | null>(null);
-  const [boardedCount, setBoardedCount] = useState(34);
-
-  if (!isOpen) return null;
-
-  const handleSimulateScan = async (valid: boolean, roll: string, name: string) => {
-    setScanning(true);
-    setScanResult(null);
-
-    // Sub-millisecond latency simulation
-    const token = valid ? `UNIRIDE-${roll}-TOKEN` : "FAKE-EXPIRED-TOKEN-999";
-    await checkInAttendance(token, busId);
-
-    setTimeout(() => {
-      setScanning(false);
-      if (valid) {
-        setBoardedCount((c) => c + 1);
-        setScanResult({
-          success: true,
-          name: name,
-          roll: roll,
-          message: "Boarding Authorized • Bloom Filter Verified",
-          latencyMicroseconds: 140,
+  onSaved,
+}: {
+  schedule: Schedule;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [token, setToken] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [pending, setPending] = useState<PendingScan[]>([]);
+  const video = useRef<HTMLVideoElement>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  function stop() {
+    if (timer.current) clearInterval(timer.current);
+    stream.current?.getTracks().forEach((track) => track.stop());
+    stream.current = null;
+    setCamera(false);
+  }
+  useEffect(() => {
+    void queued()
+      .then(setPending)
+      .catch(() => setError("Offline storage is unavailable in this browser."));
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+      stream.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+  async function submit(value = token) {
+    if (!value.trim()) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    stop();
+    try {
+      const result = await api<{ message: string }>(
+        "/transit/attendance/check-in/",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            qr_token: value.trim(),
+            schedule_id: schedule.id,
+          }),
+        },
+      );
+      setMessage(result.message);
+      setToken("");
+      onSaved();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 0) {
+        await change({
+          id: crypto.randomUUID(),
+          qr_token: value.trim(),
+          schedule_id: schedule.id,
+          captured_at: new Date().toISOString(),
         });
-      } else {
-        setScanResult({
-          success: false,
-          name: "Unknown / Invalid Card",
-          roll: "REVOKED-TOKEN",
-          message: "Rejected: Pass Not In Active Bloom Filter (< 200ns)",
-          latencyMicroseconds: 85,
+        setPending(await queued());
+        setMessage(
+          "Saved to the offline queue. Attendance is not yet recorded. Expired passes will need a fresh scan.",
+        );
+      } else setError(e instanceof Error ? e.message : "Verification failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function startCamera() {
+    setError("");
+    try {
+      const ctor = (
+        window as unknown as { BarcodeDetector?: DetectorConstructor }
+      ).BarcodeDetector;
+      const detector = ctor ? new ctor({ formats: ["qr_code"] }) : null;
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      stream.current = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
+      if (video.current) {
+        video.current.srcObject = stream.current;
+        await video.current.play();
+      }
+      setCamera(true);
+      let decoding = false;
+      timer.current = setInterval(async () => {
+        if (!video.current || decoding) return;
+        decoding = true;
+        try {
+          let value = "";
+          if (detector) {
+            value = (await detector.detect(video.current))[0]?.rawValue || "";
+          } else if (context && video.current.videoWidth) {
+            canvas.width = video.current.videoWidth;
+            canvas.height = video.current.videoHeight;
+            context.drawImage(video.current, 0, 0);
+            const pixels = context.getImageData(
+              0,
+              0,
+              canvas.width,
+              canvas.height,
+            );
+            value =
+              jsQR(pixels.data, pixels.width, pixels.height, {
+                inversionAttempts: "attemptBoth",
+              })?.data || "";
+          }
+          if (value) {
+            setToken(value);
+            stop();
+            await submit(value);
+          }
+        } catch {
+          setError("Could not decode the camera frame. Try the token input.");
+        } finally {
+          decoding = false;
+        }
+      }, 400);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Camera could not start.");
+    }
+  }
+  async function sync() {
+    setBusy(true);
+    for (const scan of pending) {
+      try {
+        await api("/transit/attendance/check-in/", {
+          method: "POST",
+          body: JSON.stringify({
+            qr_token: scan.qr_token,
+            schedule_id: scan.schedule_id,
+          }),
+        });
+        await change(scan, true);
+      } catch (e) {
+        await change({
+          ...scan,
+          error: e instanceof Error ? e.message : "Sync failed.",
         });
       }
-    }, 350);
-  };
-
+    }
+    setPending(await queued());
+    setBusy(false);
+    onSaved();
+  }
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="modal-content max-w-md max-h-[90vh] overflow-y-auto p-6 shadow-2xl relative"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          aria-label="Close modal"
-          className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--ice-blue-light)] text-[var(--navy)] hover:bg-[var(--ice-blue)] transition-colors"
-        >
-          <X className="h-4 w-4" />
+    <Dialog title="Boarding check-in" onClose={onClose}>
+      <p>
+        {schedule.bus_details.bus_number} • {schedule.route_name} •{" "}
+        {schedule.shift_type.toLowerCase()}
+      </p>
+      <video
+        className={camera ? "scanner-video" : "scanner-video hidden"}
+        ref={video}
+        muted
+        playsInline
+      />
+      <div className="toolbar">
+        <button className="secondary" onClick={camera ? stop : startCamera}>
+          {camera ? "Stop camera" : "Open camera scanner"}
         </button>
-
-        {/* Header */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--sapphire)] text-white shadow-md">
-            <Camera className="h-5 w-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-[var(--navy)] font-display">
-              Driver Boarding HUD Scanner
-            </h3>
-            <p className="text-xs font-mono text-[var(--sapphire)] font-semibold">
-              Bloom Filter O(1) Fast Membership Check
-            </p>
-          </div>
-        </div>
-
-        {/* Camera HUD Viewport Box */}
-        <div className="relative mt-5 flex h-52 flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-[var(--powder-blue)] bg-[var(--navy)] text-white">
-          {/* Scanning line animation */}
-          {scanning && (
-            <div className="absolute top-0 left-0 right-0 h-1 bg-[var(--sapphire-light)] shadow-[0_0_15px_#1A6DD4] animate-bounce" />
-          )}
-
-          {/* Corner target reticles */}
-          <div className="absolute top-3 left-3 h-5 w-5 border-t-2 border-l-2 border-[var(--ice-blue)]" />
-          <div className="absolute top-3 right-3 h-5 w-5 border-t-2 border-r-2 border-[var(--ice-blue)]" />
-          <div className="absolute bottom-3 left-3 h-5 w-5 border-b-2 border-l-2 border-[var(--ice-blue)]" />
-          <div className="absolute bottom-3 right-3 h-5 w-5 border-b-2 border-r-2 border-[var(--ice-blue)]" />
-
-          {scanning ? (
-            <div className="flex flex-col items-center gap-2">
-              <RefreshCw className="h-8 w-8 text-[var(--ice-blue)] animate-spin" />
-              <span className="font-mono text-xs text-[var(--ice-blue)]">Interpreting QR Payload...</span>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-2 text-slate-300">
-              <Camera className="h-8 w-8 text-[var(--powder-blue)]" />
-              <span className="text-xs font-mono">Point camera at student phone pass</span>
-            </div>
-          )}
-
-          {/* Boarded passengers counter badge */}
-          <div className="absolute bottom-3 right-3 rounded-full bg-[var(--navy-light)] border border-white/20 px-3 py-1 font-mono text-[11px] text-[var(--ice-blue)]">
-            Total Boarded: {boardedCount}
-          </div>
-        </div>
-
-        {/* Scan Result Feedback Card */}
-        {scanResult && (
-          <div
-            className={`mt-4 rounded-2xl border p-4 text-xs font-mono animate-fadeIn ${
-              scanResult.success
-                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                : "border-red-300 bg-red-50 text-red-900"
-            }`}
-          >
-            <div className="flex items-center gap-2 font-bold text-sm">
-              {scanResult.success ? (
-                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              ) : (
-                <XCircle className="h-5 w-5 text-red-600" />
-              )}
-              <span>{scanResult.name}</span>
-            </div>
-            <p className="mt-1 text-[11px]">{scanResult.message}</p>
-            <div className="mt-2 flex items-center justify-between text-[10px] text-slate-600 border-t border-black/10 pt-1.5">
-              <span>Token: {scanResult.roll}</span>
-              <span>Latency: {scanResult.latencyMicroseconds} μs</span>
-            </div>
-          </div>
-        )}
-
-        {/* Scanner Simulation Controls */}
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button
-            onClick={() => handleSimulateScan(true, "FA23-BCS-042", "Ayesha Malik")}
-            disabled={scanning}
-            className="btn btn-secondary btn-sm text-[11px]"
-          >
-            Simulate Valid Scan
-          </button>
-          <button
-            onClick={() => handleSimulateScan(false, "REVOKED", "Fraudulent Card")}
-            disabled={scanning}
-            className="btn btn-danger btn-sm text-[11px]"
-          >
-            Simulate Invalid Pass
-          </button>
-        </div>
       </div>
-    </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label>
+          Student boarding token
+          <textarea
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            required
+            placeholder="Scan a QR code or paste the student's current token."
+          />
+        </label>
+        <button className="primary" disabled={busy || !token.trim()}>
+          {busy ? "Verifying…" : "Verify and record attendance"}
+        </button>
+      </form>
+      {error && (
+        <div className="notice error" role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div className="notice success" role="status">
+          {message}
+        </div>
+      )}
+      {pending.length > 0 && (
+        <section className="offline-queue">
+          <h3>Offline queue ({pending.length})</h3>
+          <p className="small">
+            These scans are pending server verification. The 30-second expiry
+            remains enforced.
+          </p>
+          {pending.map((scan) => (
+            <div key={scan.id}>
+              <span>
+                Trip {scan.schedule_id} •{" "}
+                {new Date(scan.captured_at).toLocaleTimeString()}
+              </span>
+              {scan.error && <p className="small error-text">{scan.error}</p>}
+              <button
+                className="text-button"
+                onClick={async () => {
+                  await change(scan, true);
+                  setPending(await queued());
+                }}
+              >
+                Remove queued scan
+              </button>
+            </div>
+          ))}
+          <button className="secondary" onClick={sync} disabled={busy}>
+            Retry pending scans
+          </button>
+        </section>
+      )}
+    </Dialog>
   );
 }

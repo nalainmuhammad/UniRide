@@ -70,7 +70,9 @@ export default function TestimonialsCarousel() {
   }, [isPaused]);
 
   const handlePrev = () => {
-    setCurrentIndex((prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length);
+    setCurrentIndex(
+      (prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length,
+    );
   };
 
   const handleNext = () => {
@@ -122,7 +124,9 @@ export default function TestimonialsCarousel() {
                 <h4 className="text-sm font-bold text-[var(--navy)] font-display">
                   {current.name}
                 </h4>
-                <p className="text-xs text-[var(--text-secondary)]">{current.role}</p>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {current.role}
+                </p>
               </div>
             </div>
 

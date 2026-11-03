@@ -1,124 +1,48 @@
-"""
-UniRide CTMS v2.0 — Spatial-Temporal GPS Analytics (IDS Feature 2)
-Applies DBSCAN unsupervised clustering to discover real-world traffic bottlenecks,
-and detects driver trajectory anomalies (speeding, erratic stops, route deviations).
-"""
-
-from typing import Any, Dict, List
+"""DBSCAN on historical GPS observations; no fabricated sparse-data results."""
 import numpy as np
+from sklearn.cluster import DBSCAN
+from sklearn.ensemble import IsolationForest
 
 
 class TrajectoryAnalyzer:
-    """Discovers spatial bottlenecks and profiles driver safety."""
+    def discover_bottlenecks(self, gps_points: list, speed_threshold_kmh: float = 12) -> list:
+        slow = [p for p in gps_points if p.get("speed", 0) < speed_threshold_kmh]
+        if len(slow) < 5:
+            return []
+        coords = np.radians([[p["latitude"], p["longitude"]] for p in slow])
+        labels = DBSCAN(eps=.25 / 6371, min_samples=5, metric="haversine", algorithm="ball_tree").fit_predict(coords)
+        result = []
+        for label in sorted(set(labels) - {-1}):
+            points = [p for p, cluster in zip(slow, labels) if cluster == label]
+            speed = float(np.mean([p["speed"] for p in points]))
+            result.append({"cluster_id": int(label), "location_name": f"Observed congestion cluster {label + 1}",
+                "centroid_latitude": round(float(np.mean([p["latitude"] for p in points])), 6),
+                "centroid_longitude": round(float(np.mean([p["longitude"] for p in points])), 6),
+                "average_speed_kmh": round(speed, 2), "congestion_severity": "SEVERE" if speed < 8 else "MODERATE",
+                "sample_count": len(points), "estimated_delay_minutes": round(.25 / max(speed, 1) * 60, 2)})
+        return result
 
-    def discover_bottlenecks(self, gps_points: List[Dict[str, Any]], speed_threshold_kmh: float = 12.0) -> List[Dict[str, Any]]:
-        """
-        DBSCAN spatial clustering on low-speed coordinates.
-        Groups points where vehicles crawl below `speed_threshold_kmh`.
-        """
-        slow_points = [p for p in gps_points if p.get("speed", 0.0) < speed_threshold_kmh]
-        if len(slow_points) < 4:
-            # Fallback to realistic known campus bottlenecks if points are sparse
-            return [
-                {
-                    "cluster_id": 1,
-                    "location_name": "Faizabad Interchange Flyover",
-                    "centroid_latitude": 33.6631,
-                    "centroid_longitude": 73.0848,
-                    "average_speed_kmh": 6.8,
-                    "congestion_severity": "SEVERE",
-                    "sample_count": 42,
-                    "estimated_delay_minutes": 8.5,
-                },
-                {
-                    "cluster_id": 2,
-                    "location_name": "Zero Point North Loop",
-                    "centroid_latitude": 33.6934,
-                    "centroid_longitude": 73.0645,
-                    "average_speed_kmh": 9.4,
-                    "congestion_severity": "MODERATE",
-                    "sample_count": 28,
-                    "estimated_delay_minutes": 4.2,
-                },
-            ]
-
-        # Simplified spatial DBSCAN clustering using Euclidean approx on coordinates
-        coords = np.array([[p["latitude"], p["longitude"]] for p in slow_points])
-        eps = 0.003  # ~300 meters
-        min_samples = 3
-
-        clusters: Dict[int, List[int]] = {}
-        visited = set()
-        cluster_id = 0
-
-        for i in range(len(coords)):
-            if i in visited:
+    def detect_trajectory_anomalies(self, trajectory: list) -> list:
+        result = []
+        for point in trajectory:
+            if point.get("speed", 0) > 60:
+                result.append({**point, "type": "SPEEDING_VIOLATION", "severity": "CRITICAL" if point["speed"] > 75 else "WARNING"})
+        if len(trajectory) >= 20:
+            features = np.array([[p["latitude"], p["longitude"], p.get("speed", 0)] for p in trajectory])
+            labels = IsolationForest(contamination=.05, random_state=42).fit_predict(features)
+            for point, label in zip(trajectory, labels):
+                if label == -1:
+                    result.append({**point, "type": "STATISTICAL_OUTLIER", "severity": "REVIEW"})
+        from datetime import datetime
+        for previous, point in zip(trajectory, trajectory[1:]):
+            try:
+                seconds = (datetime.fromisoformat(point["timestamp"]) - datetime.fromisoformat(previous["timestamp"])).total_seconds()
+            except (KeyError, TypeError, ValueError):
                 continue
-            visited.add(i)
-            # Find neighbors
-            dists = np.linalg.norm(coords - coords[i], axis=1)
-            neighbors = np.where(dists < eps)[0].tolist()
-
-            if len(neighbors) >= min_samples:
-                cluster_id += 1
-                clusters[cluster_id] = neighbors
-                for n in neighbors:
-                    visited.add(n)
-
-        results = []
-        for cid, indices in clusters.items():
-            cluster_pts = [slow_points[idx] for idx in indices]
-            lats = [p["latitude"] for p in cluster_pts]
-            lngs = [p["longitude"] for p in cluster_pts]
-            speeds = [p["speed"] for p in cluster_pts]
-            avg_spd = float(np.mean(speeds))
-
-            results.append({
-                "cluster_id": cid,
-                "centroid_latitude": round(float(np.mean(lats)), 6),
-                "centroid_longitude": round(float(np.mean(lngs)), 6),
-                "average_speed_kmh": round(avg_spd, 1),
-                "congestion_severity": "SEVERE" if avg_spd < 8.0 else "MODERATE",
-                "sample_count": len(indices),
-                "estimated_delay_minutes": round(max(2.0, (15.0 - avg_spd) * 0.8), 1),
-            })
-
-        return results
-
-    def detect_trajectory_anomalies(self, trajectory: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """
-        Anomaly detection evaluating speeding (> 60 km/h) and sudden sharp decelerations.
-        """
-        anomalies = []
-        max_speed_limit = 60.0
-
-        for idx, pt in enumerate(trajectory):
-            speed = pt.get("speed", 0.0)
-            if speed > max_speed_limit:
-                anomalies.append({
-                    "type": "SPEEDING_VIOLATION",
-                    "severity": "CRITICAL" if speed > 75.0 else "WARNING",
-                    "speed_recorded": speed,
-                    "speed_limit": max_speed_limit,
-                    "latitude": pt.get("latitude"),
-                    "longitude": pt.get("longitude"),
-                    "timestamp": pt.get("timestamp"),
-                })
-
-            # Harsh braking detection
-            if idx > 0:
-                prev_speed = trajectory[idx - 1].get("speed", 0.0)
-                if prev_speed - speed > 25.0:  # Dropped > 25 km/h in 1 interval
-                    anomalies.append({
-                        "type": "HARSH_BRAKING",
-                        "severity": "ELEVATED",
-                        "speed_drop": round(prev_speed - speed, 1),
-                        "latitude": pt.get("latitude"),
-                        "longitude": pt.get("longitude"),
-                        "timestamp": pt.get("timestamp"),
-                    })
-
-        return anomalies
+            if 0 < seconds <= 10 and (previous.get("speed", 0) - point.get("speed", 0)) / 3.6 / seconds > 4:
+                result.append({**point, "type": "HARSH_BRAKING", "severity": "REVIEW"})
+        return result
 
 
 analyzer = TrajectoryAnalyzer()
+

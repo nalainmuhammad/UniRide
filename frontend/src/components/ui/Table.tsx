@@ -21,7 +21,11 @@ export function TableHeader({
   className = "",
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={className} {...props}>{children}</thead>;
+  return (
+    <thead className={className} {...props}>
+      {children}
+    </thead>
+  );
 }
 
 export function TableBody({
@@ -29,7 +33,11 @@ export function TableBody({
   className = "",
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody className={className} {...props}>{children}</tbody>;
+  return (
+    <tbody className={className} {...props}>
+      {children}
+    </tbody>
+  );
 }
 
 export function TableRow({
@@ -37,7 +45,11 @@ export function TableRow({
   className = "",
   ...props
 }: React.HTMLAttributes<HTMLTableRowElement>) {
-  return <tr className={`transition-colors duration-150 ${className}`} {...props}>{children}</tr>;
+  return (
+    <tr className={`transition-colors duration-150 ${className}`} {...props}>
+      {children}
+    </tr>
+  );
 }
 
 export function TableHead({
@@ -46,7 +58,10 @@ export function TableHead({
   ...props
 }: React.ThHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--navy)] bg-[var(--ice-blue)] ${className}`} {...props}>
+    <th
+      className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--navy)] bg-[var(--ice-blue)] ${className}`}
+      {...props}
+    >
       {children}
     </th>
   );
@@ -58,7 +73,10 @@ export function TableCell({
   ...props
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={`px-4 py-3.5 text-sm text-[var(--text-secondary)] border-b border-[var(--ice-blue)] ${className}`} {...props}>
+    <td
+      className={`px-4 py-3.5 text-sm text-[var(--text-secondary)] border-b border-[var(--ice-blue)] ${className}`}
+      {...props}
+    >
       {children}
     </td>
   );

@@ -1,3 +1,9 @@
+> **Implementation note — 27 October 2026:** This document preserves the original
+> proposal. Current behaviour, design decisions, executed checks and remaining
+> optional variants are recorded in [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md),
+> [DESIGN.md](DESIGN.md), and [VERIFICATION.md](VERIFICATION.md). Performance and
+> accuracy targets below are not measured guarantees.
+
 # UniRide CTMS v2.0 — IEEE 1016 Software Design Document (SDD)
 
 > **Standard Compliance**: IEEE Standard for Information Technology — Systems Design — Software Design Descriptions (IEEE Std 1016-2009)  
@@ -161,3 +167,4 @@ erDiagram
 - **Context**: 2,000+ students boarding shuttles concurrently can cause database connection pool exhaustion if every QR scan executes SQL lookups.
 - **Decision**: Implement a double-hashing (FNV-1a + DJB2) Counting Bloom Filter in C# memory.
 - **Consequences**: 100% of invalid/counterfeit scans rejected in $< 200\text{ nanoseconds}$ with zero database queries. Valid passes pass through with $< 1\%$ false positive rate.
+

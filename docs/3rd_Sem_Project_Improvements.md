@@ -1,3 +1,9 @@
+> **Implementation note — 27 October 2026:** This document preserves the original
+> proposal. Current behaviour, design decisions, executed checks and remaining
+> optional variants are recorded in [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md),
+> [DESIGN.md](DESIGN.md), and [VERIFICATION.md](VERIFICATION.md). Performance and
+> accuracy targets below are not measured guarantees.
+
 # UniRide CTMS v2.0 — Multi-Subject Academic & Industry Masterplan
 
 > **Project Name**: UniRide Campus Transport Management System (CTMS v2.0)  
@@ -1316,3 +1322,4 @@ When presenting UniRide CTMS v2.0 to your professor, evaluation jury, or industr
 5. **Live Verification & Defense Q&A (Final Minutes)**:
    - Trigger a simulated route obstruction on the map and watch the A* algorithm re-route the bus in real time.
    - Run the Chaos Monkey framework to demonstrate that the Django app survives microservice network interruptions without throwing errors.
+

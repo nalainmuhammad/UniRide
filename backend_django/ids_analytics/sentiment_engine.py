@@ -1,107 +1,60 @@
-"""
-UniRide CTMS v2.0 — Student Feedback NLP Sentiment Engine (IDS Feature 3)
-Analyzes student grievances, ratings, and comments using lexicon-based sentiment
-and extracts critical operational topics (AC failure, reckless driving, delays).
-"""
-
-from typing import Any, Dict, List
+"""VADER sentiment with explicit transport keywords and fitted LDA topic discovery."""
 import re
-
+from collections import Counter
+from functools import cached_property
+from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+from sklearn.decomposition import LatentDirichletAllocation
+from sklearn.feature_extraction.text import CountVectorizer
 
 class FeedbackSentimentEngine:
-    """NLP sentiment classifier and topic extractor for commuter reviews."""
-
-    POSITIVE_WORDS = {
-        "good": 1.5, "great": 2.0, "excellent": 2.5, "amazing": 2.8, "perfect": 3.0,
-        "clean": 1.5, "punctual": 2.2, "polite": 1.8, "safe": 2.0, "comfortable": 1.8,
-        "on time": 2.5, "helpful": 1.5, "smooth": 1.6, "cool": 1.2, "fast": 1.0,
+    TOPIC_KEYWORDS={
+        "PUNCTUALITY":["late","delay","delayed","timing","schedule","punctual","on time","wait","missed"],
+        "DRIVING_SAFETY":["rash","reckless","speeding","brake","braking","unsafe","accident"],
+        "COMFORT_AC":["ac","air conditioning","heat","hot","broken","dirty","smell","clean","comfortable"],
+        "OVERCROWDING":["crowded","overcrowded","standing","space","seats","full","rush"],
     }
+    @cached_property
+    def vader(self):
+        analyzer=SentimentIntensityAnalyzer()
+        analyzer.lexicon.update({"reckless":-3.0,"unsafe":-3.0,"overcrowded":-2.2,"punctual":2.2,"delayed":-1.8,"late":-1.5})
+        return analyzer
 
-    NEGATIVE_WORDS = {
-        "bad": -1.5, "terrible": -2.8, "horrible": -3.0, "worst": -3.0, "rude": -2.2,
-        "rash": -2.5, "reckless": -3.0, "late": -2.0, "delayed": -1.8, "dirty": -1.8,
-        "crowded": -1.5, "overcrowded": -2.2, "broken": -2.0, "ac broken": -2.5,
-        "suffocating": -2.4, "unsafe": -3.0, "danger": -2.8, "smelly": -1.8,
-    }
+    def analyze_feedback(self,text: str,star_rating: int=3) -> dict:
+        compound=self.vader.polarity_scores(text)["compound"]
+        score=round(max(-1,min(1,.8*compound+.2*(star_rating-3)/2)),3)
+        topics=[name for name,words in self.TOPIC_KEYWORDS.items() if any(re.search(r"\b"+re.escape(w)+r"\b",text.lower()) for w in words)]
+        return {"sentiment_score":score,"sentiment_label":"POSITIVE" if score>.15 else "NEGATIVE" if score<-.15 else "NEUTRAL",
+            "vader_compound":compound,"detected_topics":topics or ["GENERAL"],"word_count":len(text.split()),
+            "requires_admin_review":score<-.4 or star_rating<=2,"method":"VADER compound (80%) + normalized star rating (20%); transport lexicon additions."}
 
-    TOPIC_KEYWORDS = {
-        "PUNCTUALITY": ["late", "delay", "delayed", "timing", "schedule", "punctual", "on time", "wait", "missed"],
-        "DRIVING_SAFETY": ["rash", "reckless", "speeding", "brake", "braking", "unsafe", "signal", "accident", "polite"],
-        "COMFORT_AC": ["ac", "air conditioning", "heat", "hot", "broken", "dirty", "smell", "clean", "comfortable", "seat"],
-        "OVERCROWDING": ["crowded", "overcrowded", "standing", "space", "seats", "full", "rush"],
-    }
+    def generate_fleet_sentiment_summary(self,feedback_list: list) -> dict:
+        distribution={"POSITIVE":0,"NEUTRAL":0,"NEGATIVE":0}
+        for row in feedback_list:
+            label=row.get("sentiment_label","NEUTRAL")
+            distribution[label]=distribution.get(label,0)+1
+        scores=[r.get("sentiment_score",0) for r in feedback_list]
+        average=round(sum(scores)/len(scores),3) if scores else None
+        return {"average_sentiment_score":average,"sentiment_distribution":distribution,"total_reviews":len(scores),
+            "satisfaction_index_percent":round((average+1)/2*100,1) if average is not None else None}
 
-    def analyze_feedback(self, text: str, star_rating: int = 3) -> Dict[str, Any]:
-        """
-        Calculates compound sentiment score [-1.0, 1.0] and categorizes feedback.
-        """
-        clean_text = text.lower().strip()
-        tokens = re.findall(r"\b\w+\b", clean_text)
+    def discover_topics(self,comments: list[str]) -> dict:
+        texts=[t.strip() for t in comments if t and len(t.split())>=3]
+        if len(texts)<5:
+            return {"status":"INSUFFICIENT_DATA","topics":[]}
+        vectorizer=CountVectorizer(stop_words="english",min_df=2,max_features=500,ngram_range=(1,2))
+        try:
+            matrix=vectorizer.fit_transform(texts)
+        except ValueError:
+            return {"status":"INSUFFICIENT_VOCABULARY","topics":[]}
+        count=min(4,len(texts),matrix.shape[1])
+        model=LatentDirichletAllocation(n_components=count,max_iter=20,random_state=42,learning_method="batch")
+        distribution=model.fit_transform(matrix)
+        terms=vectorizer.get_feature_names_out()
+        dominant=Counter(distribution.argmax(axis=1).tolist())
+        return {"status":"FITTED","method":"LatentDirichletAllocation (bag of words/bigrams)","documents":len(texts),"distinct_comments":len(set(texts)),
+            "topics":[{"topic":i+1,"top_terms":[str(terms[j]) for j in component.argsort()[-6:][::-1]],"dominant_documents":dominant.get(i,0)}
+                for i,component in enumerate(model.components_)],
+            "limitations":"Exploratory themes; repeated synthetic comments limit generalization. Topic labels require human interpretation."}
 
-        score = 0.0
-        word_count = len(tokens)
+nlp_engine=FeedbackSentimentEngine()
 
-        # Lexicon scoring
-        for phrase, weight in self.POSITIVE_WORDS.items():
-            if phrase in clean_text:
-                score += weight
-
-        for phrase, weight in self.NEGATIVE_WORDS.items():
-            if phrase in clean_text:
-                score += weight
-
-        # Factor in star rating: (star - 3) contributes to score
-        star_factor = (star_rating - 3.0) * 0.8
-        combined_score = (score + star_factor) / max(1.0, (word_count * 0.4 + 1.0))
-        normalized_score = float(max(-1.0, min(1.0, combined_score)))
-
-        if normalized_score > 0.15:
-            label = "POSITIVE"
-        elif normalized_score < -0.15:
-            label = "NEGATIVE"
-        else:
-            label = "NEUTRAL"
-
-        # Topic detection
-        detected_topics = []
-        for topic, keywords in self.TOPIC_KEYWORDS.items():
-            if any(k in clean_text for k in keywords):
-                detected_topics.append(topic)
-        if not detected_topics:
-            detected_topics.append("GENERAL")
-
-        return {
-            "sentiment_score": round(normalized_score, 3),
-            "sentiment_label": label,
-            "detected_topics": detected_topics,
-            "word_count": word_count,
-            "requires_admin_review": normalized_score < -0.4 or star_rating <= 2,
-        }
-
-    def generate_fleet_sentiment_summary(self, feedback_list: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Aggregates all reviews into executive fleet sentiment indicators."""
-        if not feedback_list:
-            return {
-                "average_sentiment_score": 0.42,
-                "sentiment_distribution": {"POSITIVE": 68, "NEUTRAL": 18, "NEGATIVE": 14},
-                "total_reviews": 0,
-                "top_complaint_topic": "OVERCROWDING",
-            }
-
-        scores = [f.get("sentiment_score", 0.0) for f in feedback_list]
-        avg_score = sum(scores) / len(scores)
-
-        dist = {"POSITIVE": 0, "NEUTRAL": 0, "NEGATIVE": 0}
-        for f in feedback_list:
-            label = f.get("sentiment_label", "NEUTRAL")
-            dist[label] = dist.get(label, 0) + 1
-
-        return {
-            "average_sentiment_score": round(avg_score, 3),
-            "sentiment_distribution": dist,
-            "total_reviews": len(feedback_list),
-            "satisfaction_index_percent": round((avg_score + 1.0) / 2.0 * 100, 1),
-        }
-
-
-nlp_engine = FeedbackSentimentEngine()

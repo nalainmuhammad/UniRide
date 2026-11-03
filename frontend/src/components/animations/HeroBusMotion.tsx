@@ -9,7 +9,12 @@ export default function HeroBusMotion() {
 
   const stops = [
     { name: "Saddar Metro", eta: "Departed", passed: true, pos: "12%" },
-    { name: "Faizabad Interchange", eta: "Arriving 3 min", active: true, pos: "42%" },
+    {
+      name: "Faizabad Interchange",
+      eta: "Arriving 3 min",
+      active: true,
+      pos: "42%",
+    },
     { name: "Zero Point", eta: "11 min", pos: "72%" },
     { name: "Campus Terminal", eta: "24 min", pos: "92%" },
   ];
@@ -48,7 +53,9 @@ export default function HeroBusMotion() {
                 LIVE GPS
               </span>
             </div>
-            <p className="text-xs text-[var(--text-secondary)]">Route R-101 • Islamabad Highway Corridor</p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Route R-101 • Islamabad Highway Corridor
+            </p>
           </div>
         </div>
 
@@ -75,7 +82,8 @@ export default function HeroBusMotion() {
             <div
               className="absolute inset-0 opacity-40"
               style={{
-                backgroundImage: "linear-gradient(90deg, #0F52BA 50%, transparent 50%)",
+                backgroundImage:
+                  "linear-gradient(90deg, #0F52BA 50%, transparent 50%)",
                 backgroundSize: "20px 4px",
                 animation: "shimmer 2s linear infinite",
               }}
@@ -97,7 +105,9 @@ export default function HeroBusMotion() {
             {/* Bus Badge */}
             <div className="relative flex items-center gap-1.5 rounded-2xl bg-[var(--navy)] text-white px-3 py-1.5 shadow-xl border-2 border-white">
               <Bus className="h-4 w-4 text-[var(--ice-blue)]" />
-              <span className="text-[11px] font-mono font-bold whitespace-nowrap">BUS-01</span>
+              <span className="text-[11px] font-mono font-bold whitespace-nowrap">
+                BUS-01
+              </span>
             </div>
             {/* Downward Pointer Arrow */}
             <div className="w-2 h-2 bg-[var(--navy)] rotate-45 mx-auto -mt-1" />
@@ -121,14 +131,16 @@ export default function HeroBusMotion() {
                     isActive
                       ? "w-8 h-8 bg-[var(--sapphire)] text-white shadow-lg shadow-blue-500/40 ring-4 ring-[var(--ice-blue)] scale-110"
                       : isPassed
-                      ? "w-6 h-6 bg-[var(--ice-blue-dark)] text-[var(--navy)]"
-                      : "w-6 h-6 bg-white border-2 border-[var(--powder-blue)] hover:border-[var(--sapphire)]"
+                        ? "w-6 h-6 bg-[var(--ice-blue-dark)] text-[var(--navy)]"
+                        : "w-6 h-6 bg-white border-2 border-[var(--powder-blue)] hover:border-[var(--sapphire)]"
                   }`}
                 >
                   {isActive ? (
                     <MapPin className="h-4 w-4 animate-bounce" />
                   ) : (
-                    <span className="text-[9px] font-mono font-bold">{index + 1}</span>
+                    <span className="text-[9px] font-mono font-bold">
+                      {index + 1}
+                    </span>
                   )}
                 </div>
 
@@ -161,7 +173,10 @@ export default function HeroBusMotion() {
       <div className="relative z-10 mt-10 pt-4 border-t border-[var(--ice-blue)] flex flex-col sm:flex-row sm:items-center justify-between text-xs text-[var(--text-secondary)] gap-2">
         <div className="flex items-center gap-2">
           <Clock className="h-3.5 w-3.5 text-[var(--sapphire)]" />
-          <span>Next Stop: <strong>Faizabad Interchange</strong> (Arrival window: 07:25 AM – 07:27 AM)</span>
+          <span>
+            Next Stop: <strong>Faizabad Interchange</strong> (Arrival window:
+            07:25 AM – 07:27 AM)
+          </span>
         </div>
         <div className="flex items-center gap-1 text-[11px] font-mono text-[var(--sapphire)] font-semibold">
           <Sparkles className="h-3.5 w-3.5" />

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using UniRide.DSA.Algorithms;
 using Xunit;
 
@@ -7,7 +6,7 @@ namespace UniRide.DSA.Tests;
 public class AlgorithmTests
 {
     [Fact]
-    public void RouteGraph_AStar_FindsOptimalPath_Under20Ms()
+    public void RouteGraph_AStar_SelectsMinimumCongestionCost()
     {
         var graph = new RouteGraph();
         graph.AddNode(1, 33.5989, 73.0531); // Saddar
@@ -20,15 +19,12 @@ public class AlgorithmTests
         graph.AddEdge(3, 4, 5.1, 1.0);
         graph.AddEdge(1, 4, 18.0, 1.0);
 
-        var sw = Stopwatch.StartNew();
         var (path, distance, cost) = graph.FindOptimalPathAStar(1, 4);
-        sw.Stop();
-
-        Assert.NotEmpty(path);
-        Assert.Equal(1, path.First());
-        Assert.Equal(4, path.Last());
-        Assert.True(distance > 0);
-        Assert.True(sw.ElapsedMilliseconds < 20, $"A* took {sw.ElapsedMilliseconds}ms (Expected < 20ms)");
+        // The multi-edge path is shorter geographically (17.8 km), but its
+        // congestion-weighted cost is 18.7. The direct edge costs 18.
+        Assert.Equal(new[] { 1, 4 }, path);
+        Assert.Equal(18.0, distance, precision: 6);
+        Assert.Equal(18.0, cost, precision: 6);
     }
 
     [Fact]
@@ -66,7 +62,7 @@ public class AlgorithmTests
     }
 
     [Fact]
-    public void KDTree_SubMillisecondNearestNeighborSearch()
+    public void KDTree_ReturnsClosestCampusStop()
     {
         var tree = new KDTree();
         var stops = new List<SpatialPoint>
@@ -78,16 +74,10 @@ public class AlgorithmTests
         };
         tree.Build(stops);
 
-        // Warmup JIT
-        tree.FindKNearest(33.6550, 73.0150, 1);
-
-        var sw = Stopwatch.StartNew();
         var nearest = tree.FindKNearest(33.6550, 73.0150, 1);
-        sw.Stop();
 
         Assert.Single(nearest);
         Assert.Equal("FAST Campus", nearest[0].Name);
-        Assert.True(sw.ElapsedMilliseconds < 20, $"KD-Tree lookup took {sw.ElapsedMilliseconds}ms (Expected < 20ms)");
     }
 
     [Fact]

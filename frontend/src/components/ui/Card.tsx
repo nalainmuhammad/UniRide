@@ -18,7 +18,9 @@ export function Card({
 }: CardProps) {
   const baseClasses = elevated ? "card-elevated" : "card";
   const hoverClass = hoverable ? "hover:shadow-lg hover:-translate-y-0.5" : "";
-  const borderClass = bordered ? "border border-[var(--ice-blue-dark)]" : "border-none";
+  const borderClass = bordered
+    ? "border border-[var(--ice-blue-dark)]"
+    : "border-none";
 
   return (
     <div
@@ -36,7 +38,10 @@ export function CardHeader({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={`border-b border-[var(--ice-blue)] pb-4 mb-4 ${className}`} {...props}>
+    <div
+      className={`border-b border-[var(--ice-blue)] pb-4 mb-4 ${className}`}
+      {...props}
+    >
       {children}
     </div>
   );
@@ -63,7 +68,10 @@ export function CardDescription({
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={`text-xs text-[var(--text-secondary)] mt-1 ${className}`} {...props}>
+    <p
+      className={`text-xs text-[var(--text-secondary)] mt-1 ${className}`}
+      {...props}
+    >
       {children}
     </p>
   );
@@ -87,7 +95,10 @@ export function CardFooter({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={`border-t border-[var(--ice-blue)] pt-4 mt-4 flex items-center justify-between ${className}`} {...props}>
+    <div
+      className={`border-t border-[var(--ice-blue)] pt-4 mt-4 flex items-center justify-between ${className}`}
+      {...props}
+    >
       {children}
     </div>
   );

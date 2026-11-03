@@ -26,17 +26,16 @@ export default function Navbar({
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const navBackground = scrolled || !transparent
-    ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-[var(--ice-blue)]"
-    : "bg-transparent";
+  const navBackground =
+    scrolled || !transparent
+      ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-[var(--ice-blue)]"
+      : "bg-transparent";
 
-  const textColor = scrolled || !transparent
-    ? "text-[var(--navy)]"
-    : "text-white";
+  const textColor =
+    scrolled || !transparent ? "text-[var(--navy)]" : "text-white";
 
-  const logoColor = scrolled || !transparent
-    ? "text-[var(--navy)]"
-    : "text-white";
+  const logoColor =
+    scrolled || !transparent ? "text-[var(--navy)]" : "text-white";
 
   return (
     <nav
@@ -66,7 +65,9 @@ export default function Navbar({
                 <circle cx="16" cy="18" r="2" />
               </svg>
             </div>
-            <span className={`text-xl font-bold tracking-tight ${logoColor} transition-colors font-[Outfit]`}>
+            <span
+              className={`text-xl font-bold tracking-tight ${logoColor} transition-colors font-[Outfit]`}
+            >
               UniRide
             </span>
           </Link>
@@ -99,10 +100,7 @@ export default function Navbar({
             >
               Log In
             </Link>
-            <Link
-              href="/signup"
-              className="btn btn-primary btn-sm"
-            >
+            <Link href="/signup" className="btn btn-primary btn-sm">
               Get Started
             </Link>
           </div>

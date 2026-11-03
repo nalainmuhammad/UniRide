@@ -27,7 +27,8 @@ export default function Preloader({ onComplete }: PreloaderProps) {
         <div
           className="absolute w-96 h-96 rounded-full opacity-20"
           style={{
-            background: "radial-gradient(circle, rgba(15,82,186,0.4) 0%, transparent 70%)",
+            background:
+              "radial-gradient(circle, rgba(15,82,186,0.4) 0%, transparent 70%)",
             top: "10%",
             left: "-5%",
             animation: "float 4s ease-in-out infinite",
@@ -36,7 +37,8 @@ export default function Preloader({ onComplete }: PreloaderProps) {
         <div
           className="absolute w-64 h-64 rounded-full opacity-15"
           style={{
-            background: "radial-gradient(circle, rgba(214,230,243,0.5) 0%, transparent 70%)",
+            background:
+              "radial-gradient(circle, rgba(214,230,243,0.5) 0%, transparent 70%)",
             bottom: "15%",
             right: "5%",
             animation: "float 5s ease-in-out infinite 1s",

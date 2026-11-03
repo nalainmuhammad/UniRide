@@ -1,151 +1,93 @@
-# UniRide — Campus Transport Management System (CTMS v2.0)
+# UniRide — campus transport, connected
 
-[![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![Django 5.1](https://img.shields.io/badge/Django-5.1-092E20.svg?logo=django&logoColor=white)](https://www.djangoproject.com/)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
-[![Next.js 15](https://img.shields.io/badge/Next.js-15.x-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
-[![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Redis 7.2](https://img.shields.io/badge/Redis-7.2-DC382D.svg?logo=redis&logoColor=white)](https://redis.io/)
-[![Tailwind CSS 3.4](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC.svg?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
+A working semester-three continuation of the semester-two ASP.NET project.
+Next.js provides the website, Django owns accounts and transport records, and a
+private .NET 10 service runs the C# algorithms.
 
-> **An enterprise-grade, polyglot smart campus transportation and fleet management platform.**  
-> UniRide integrates high-performance graph pathfinding (C# .NET 10), predictive data science (Python/Django 5), real-time WebSocket telemetry, and an Apple/Samsung-grade glassmorphic interface.
+## Start locally on Windows
 
----
+Prerequisites: Python 3.12, Node.js 22 or later, and .NET 10 SDK.
+From this directory:
 
-## 🌟 Academic Multi-Subject Synergy (3rd Semester Capstone)
-
-UniRide uniquely harmonizes four core computer science disciplines into a unified production architecture:
-
-| Subject | Core Implementation | Key Highlight |
-|---|---|---|
-| **DSA (Data Structures & Algorithms)** | Isolated C# (.NET 10) Minimal API Microservice | **Dijkstra & A\*** dynamic congestion pathfinding; **AVL Trees & Max-Heaps** for seat reservations; **KD-Trees** for sub-millisecond nearest stop lookups; **Bloom Filters** for anti-fraud ticket validation; **Tries** with Levenshtein fuzzy autocomplete. |
-| **IDS (Introduction to Data Science)** | Native Python ML Engine (Scikit-Learn, Pandas, SimPy) | **Predictive Attendance Forecasting** (Random Forest/XGBoost); **GPS Trajectory Anomaly Detection** (DBSCAN + Z-score driver profiling); **NLP Sentiment Triage** for student feedback; **Discrete-Event Digital Twin Simulation**. |
-| **CN (Computer Networks)** | Django Channels ASGI + Redis Pub/Sub + mTLS | **Real-Time WebSocket GPS Streaming** (<250ms latency); **Mutual TLS (mTLS)** inter-service encryption; **Distributed Sliding-Window Rate Limiting**; **Resilient Circuit Breaker Pattern** (`pybreaker`). |
-| **SE (Software Engineering)** | IEEE Standards & Automated CI/CD | **IEEE 830-compliant SRS** & **IEEE 1016 SDD**; comprehensive **Mermaid UML Suite** (14 diagrams) & **ADRs**; automated GitHub Actions testing and containerization. |
-
----
-
-## 🚀 Key Innovations & Supercharged Features
-
-1. **Virtual Real-Time Fleet Simulator & Map Navigation**:
-   - Google Maps-style dynamic shortest-path rendering with glowing cyan trails and smooth marker interpolation (`requestAnimationFrame`), allowing 100% reliable live demonstrations without physical GPS hardware.
-2. **Cryptographic Smart QR Code Attendance**:
-   - Time-rotating TOTP QR bus passes (30-second expiry) preventing screenshot sharing, verified in sub-milliseconds via an in-memory C# Bloom Filter with offline IndexedDB queueing.
-3. **Dynamic Demand-Responsive Scheduling**:
-   - AI algorithms predict peak boarding demand at campus stops and auto-generate optimal bus fleet dispatch timetables.
-4. **Driver Safety & Telemetry Profiling**:
-   - Automated detection of harsh braking, over-speeding, and erratic turns using spatial DBSCAN clustering.
-5. **Modern Glassmorphic Dark-Mode UI**:
-   - Apple/Samsung-grade sleek obsidian surfaces, frosted acrylic blur cards, responsive mobile bottom navigation, and glanceable driver HUDs.
-
----
-
-## 📁 Repository Structure
-
-```
-uniride-v2/
-├── frontend/                               # Next.js 15 App Router + Tailwind CSS
-│   ├── src/
-│   │   ├── app/                            # Route pages (live map, booking, admin)
-│   │   ├── components/                     # Glassmorphic UI component library
-│   │   ├── hooks/                          # WebSocket & Geolocation telemetry hooks
-│   │   └── lib/                            # Typed API clients and helpers
-│   ├── package.json
-│   └── tailwind.config.ts
-│
-├── backend_django/                         # Python Django 5.x Web Application
-│   ├── manage.py
-│   ├── uniride/                            # Settings, ASGI/WSGI, root URL routing
-│   ├── core/                               # Custom User, Student, Driver models & JWT
-│   ├── transit/                            # Bus, Route, Stop, Schedule management
-│   ├── telemetry/                          # WebSockets, ASGI consumers, GPS live feeds
-│   ├── ids_analytics/                      # Scikit-Learn ML models & SimPy simulator
-│   ├── dsa_client/                         # HTTP/mTLS client for C# DSA microservice
-│   └── requirements.txt
-│
-├── dsa_service_csharp/                     # High-Performance C# .NET 10 Microservice
-│   ├── Program.cs                          # Minimal API endpoints on Kestrel
-│   ├── Algorithms/                         # Custom RouteGraph, AVLTree, KDTree, Trie, BloomFilter
-│   ├── DTOs/                               # Data transfer contracts
-│   └── UniRide.DSA.csproj
-│
-├── docs/                                   # Complete Context & Architecture Hub
-│   ├── PRD.md                              # Product Requirements Document
-│   ├── ARCHITECTURE.md                     # System Architecture & Schemas
-│   ├── RULES.md                            # Global AI & Engineering Rulebook
-│   ├── DESIGN.md                           # Glassmorphic Design System Tokens
-│   ├── TASKS.md                            # Phase-by-phase task tracking breakdown
-│   └── MEMORY.md                           # Persistent project context & ADRs
-│
-├── .github/workflows/                      # GitHub Actions CI/CD pipelines
-│   └── ci.yml
-├── .env.example                            # Comprehensive environment variable template
-├── .gitignore                              # Polyglot gitignore (Python, .NET, Node)
-└── README.md
+```powershell
+.\scripts\setup.ps1
+.\scripts\run-local.ps1
 ```
 
----
+Open **http://127.0.0.1:3000**. The three generated demo account names and their
+random password are in **.local/demo-credentials.json**. This file is ignored by
+Git. Never publish it. Only these three accounts have usable demo passwords;
+the other generated identities cannot sign in until an administrator sets one.
 
-## 🛠️ Quick Start (Local Setup)
+Use `scripts/stop-local.ps1` to stop processes started by the launcher. If you
+already have development servers running, stop those before launching again.
+Local SQLite is for one-process demonstrations. Deployment uses PostgreSQL.
 
-### 1. Clone the repository
-```bash
-git clone https://github.com/YOUR_USERNAME/UniRide-CTMS.git
-cd UniRide-CTMS
+## What works
+
+- Separate student, driver and transport-office dashboards with real JWT login.
+- Student and driver directories, profiles, fleet, routes, ordered stops and
+  schedules, including validation and archival.
+- Seat selection per trip and date, cancellation, waitlisting and promotion.
+- Signed 30-second boarding passes; driver camera/token verification; replay,
+  ownership, capacity and assignment checks.
+- Individual and bulk student attendance; driver check-in/check-out, absence
+  and leave marking; date-filtered history.
+- Driver location sharing, authenticated WebSocket updates, polling fallback
+  and explicitly labeled GPS simulation.
+- Role-scoped announcements, mark-read actions, incident reporting/resolution
+  and student feedback.
+- CSV, XLSX and PDF summary exports for attendance, driver shifts and directories.
+- C# graph routing, AVL allocation, KD-tree nearest stops, prefix/fuzzy search,
+  priority heap, Bloom-filter laboratory and genetic stop-order candidates.
+- Random Forest demand forecasts, logistic transport-usage risk, DBSCAN
+  bottlenecks, VADER sentiment, LDA topics, SimPy scenarios and a clearly labeled
+  assumption-based causal scenario laboratory.
+
+## Dataset
+
+`data/synthetic/` contains **3,000 synthetic students**, **132,000 attendance
+records**, 30 calendar dates for **September 2026**, 22 operating weekdays,
+60 buses, 60 drivers, 12 routes and associated schedules, GPS and feedback.
+Attendance has present, late and explicit absent outcomes for two daily trips.
+
+The generator is reproducible and refuses to overwrite a different existing
+synthetic cohort. Repeating the same command exports without creating duplicates:
+
+```powershell
+.\.venv\Scripts\python.exe backend_django/manage.py seed_demo --students 3000 --month 2026-09
+.\.venv\Scripts\python.exe scripts/validate_dataset.py
 ```
 
-### 2. Configure Environment Variables
-```bash
-cp .env.example .env
-# Adjust parameters if needed (default values work for local dev)
+Large CSVs are generated locally and excluded from Git. The manifest and
+validation report are included. See [dataset guide](data/README.md).
+
+## Verification
+
+```powershell
+.\.venv\Scripts\python.exe backend_django/manage.py test core transit ids_analytics telemetry --noinput
+dotnet test dsa_service_csharp/UniRide.DSA.Tests/UniRide.DSA.Tests.csproj
+cd frontend
+npm run typecheck
+npm run build
 ```
 
-### 3. Run the Services
-- **Backend (Django 5)**:
-  ```bash
-  cd backend_django
-  python -m venv venv
-  source venv/bin/activate  # On Windows: venv\Scripts\activate
-  pip install -r requirements.txt
-  python manage.py migrate
-  python manage.py runserver 8000
-  ```
-- **DSA Microservice (C# .NET 10)**:
-  ```bash
-  cd dsa_service_csharp
-  dotnet restore
-  dotnet run
-  ```
-- **Frontend (Next.js 15)**:
-  ```bash
-  cd frontend
-  npm install
-  npm run dev
-  ```
+With the servers running, `python scripts/smoke_api.py` tests the real API through
+the frontend proxy. Use the virtual environment's Python executable. The mTLS
+boundary can be checked with `scripts/verify_mtls.py` when using the local launcher.
 
----
+## Documentation
 
-## 🌐 Production Multi-Cloud Deployment Architecture
+- [Implementation audit and design decisions](docs/IMPLEMENTATION_AUDIT.md)
+- [Current architecture](docs/ARCHITECTURE.md)
+- [Requirement and legacy feature mapping](docs/RTM_REPORT.md)
+- [Deployment instructions](docs/DEPLOYMENT.md)
+- [User walkthrough](docs/USER_GUIDE.md)
+- [Verification evidence and limits](docs/VERIFICATION.md)
+- [Original semester-three proposal](docs/3rd_Sem_Project_Improvements.md)
 
-UniRide CTMS v2.0 is built on a high-efficiency multi-cloud topology:
+Deployment files are prepared; **nothing has been published**. Read the deployment
+guide before using real data. The synthetic models, schematic routes, inferred
+travel times and scenario assumptions are demonstrations, not validated campus
+operations or turn-by-turn navigation.
 
-| Layer / Service | Cloud Platform | Role & Justification |
-|---|---|---|
-| **Frontend UI** | **Vercel** | Hosts the **Next.js 15 App Router** on a global Edge CDN with automatic SSL, zero-config CI/CD, and sub-100ms global latency. |
-| **Backend API & WebSockets** | **Railway** | Hosts the **Django 5.1 ASGI / Daphne** server with persistent WebSocket connections for live bus tracking (<250ms latency). |
-| **Algorithmic Engine** | **Railway** | Runs the **C# .NET 10 DSA Microservice** as a private container on Railway's internal network (`http://dsa-service.railway.internal:5050`) with sub-millisecond inter-service latency. |
-| **Primary Relational DB** | **Supabase** | Managed **PostgreSQL 16** with the **PostGIS** spatial extension for real-time bus geofencing and nearest stop distance calculations. |
-| **Channel Layer & Cache** | **Upstash** | Serverless **Redis 7.2** with native TLS (`rediss://`), backing Django Channels WebSocket broadcasting and distributed rate limiting. |
-
----
-
-## 📚 Complete Project Documentation
-
-Refer to the [`docs/`](docs/) directory for detailed specifications:
-- [Product Requirements Document (PRD)](docs/PRD.md)
-- [System Architecture & Schemas](docs/ARCHITECTURE.md)
-- [Engineering Rulebook & Constraints](docs/RULES.md)
-- [Design System & Tailwind Tokens](docs/DESIGN.md)
-- [Phase-by-Phase Task Roadmap](docs/TASKS.md)
-- [Architecture Decision Records & Memory](docs/MEMORY.md)

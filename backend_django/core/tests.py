@@ -87,7 +87,6 @@ class DriverProfileTests(TestCase):
 
 
 @override_settings(
-    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
     CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}},
     CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
 )
@@ -155,6 +154,11 @@ class AuthAPITests(APITestCase):
 
 class NotificationTests(TestCase):
     """Tests for Notification model and query filtering."""
+
+    def test_superuser_bootstrap_has_office_role(self):
+        user = User.objects.create_superuser(username="bootstrap", email="admin@example.test", password="Test-bootstrap-password!5")
+        self.assertTrue(user.is_fleet_admin)
+        self.assertTrue(user.is_superuser)
 
     def test_create_notification(self):
         notif = Notification.objects.create(

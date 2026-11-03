@@ -1,7 +1,7 @@
 """
 UniRide CTMS v2.0 — Automated Requirements Traceability Matrix (RTM) Engine (SE Feature)
 Scans codebase via AST to discover `@requirement("REQ-ID")` decorators,
-generating a live verified traceability matrix between IEEE 830 SRS specs and code.
+generating a source traceability matrix between IEEE 830 SRS specs and code.
 """
 
 import ast
@@ -41,7 +41,7 @@ class TraceabilityScanner:
 
     def _scan_file(self, file_path: Path):
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
+            with open(file_path, "r", encoding="utf-8-sig") as f:
                 tree = ast.parse(f.read(), filename=str(file_path))
         except Exception:
             return
@@ -82,7 +82,7 @@ class TraceabilityScanner:
             items = self.matrix[req_id]
             symbols = "<br>".join([f"`{item['symbol']}`" for item in items])
             locations = "<br>".join([f"`{item['file']}:{item['line']}`" for item in items])
-            lines.append(f"| **{req_id}** | {symbols} | {locations} | ✅ Verified |")
+            lines.append(f"| **{req_id}** | {symbols} | {locations} | Source linked; tests required |")
 
         if not self.matrix:
             lines.append("| *No decorated requirements found yet* | - | - | ⏳ Pending |")

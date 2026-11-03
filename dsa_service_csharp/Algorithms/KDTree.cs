@@ -94,7 +94,7 @@ public class KDTree
     /// <summary>Find the K nearest stops to the given coordinates.</summary>
     public List<SpatialPoint> FindKNearest(double latitude, double longitude, int k)
     {
-        if (_root == null) return new List<SpatialPoint>();
+        if (_root == null || k <= 0) return new List<SpatialPoint>();
 
         var target = new SpatialPoint { Latitude = latitude, Longitude = longitude };
         // Use a max-heap bounded at size k (worst candidate on top)
@@ -148,8 +148,9 @@ public class KDTree
         NearestSearch(first, target, ref best, ref bestDist);
 
         // Check if we need to explore the other subtree
-        // Approximate axis distance in km for pruning
-        double axisDist = Math.Abs(diff) * 111.32; // ~111.32 km per degree at equator
+        // Latitude provides a conservative spherical lower bound. Longitude does not,
+        // particularly near the poles or antimeridian, so search both branches.
+        double axisDist = axis == 0 ? Math.Abs(diff) * (6371.0 * Math.PI / 180.0) : 0.0; // ~111.32 km per degree at equator
         if (axisDist < bestDist)
             NearestSearch(second, target, ref best, ref bestDist);
     }
@@ -181,7 +182,7 @@ public class KDTree
 
         KNearestSearch(first, target, k, candidates);
 
-        double axisDist = Math.Abs(diff) * 111.32;
+        double axisDist = axis == 0 ? Math.Abs(diff) * (6371.0 * Math.PI / 180.0) : 0.0;
         double worstBest = candidates.Count < k ? double.MaxValue : candidates.Keys[candidates.Count - 1];
         if (axisDist < worstBest)
             KNearestSearch(second, target, k, candidates);
@@ -197,7 +198,7 @@ public class KDTree
 
         int axis = node.Depth % 2;
         double diff = target.GetDimension(axis) - node.Point.GetDimension(axis);
-        double axisDist = Math.Abs(diff) * 111.32;
+        double axisDist = axis == 0 ? Math.Abs(diff) * (6371.0 * Math.PI / 180.0) : 0.0;
 
         if (diff < 0 || axisDist <= radiusKm) RangeSearchHelper(node.Left, target, radiusKm, results);
         if (diff >= 0 || axisDist <= radiusKm) RangeSearchHelper(node.Right, target, radiusKm, results);
@@ -221,3 +222,4 @@ public class KDTree
         return R * 2.0 * Math.Atan2(Math.Sqrt(h), Math.Sqrt(1.0 - h));
     }
 }
+

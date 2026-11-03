@@ -1,3 +1,9 @@
+> **Implementation note — 27 October 2026:** This document preserves the original
+> proposal. Current behaviour, design decisions, executed checks and remaining
+> optional variants are recorded in [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md),
+> [DESIGN.md](DESIGN.md), and [VERIFICATION.md](VERIFICATION.md). Performance and
+> accuracy targets below are not measured guarantees.
+
 # UniRide CTMS v2.0 — IEEE 830-1998 Software Requirements Specification (SRS)
 
 > **Standard Compliance**: IEEE Recommended Practice for Software Requirements Specifications (IEEE Std 830-1998)  
@@ -157,3 +163,4 @@ stateDiagram-v2
     EnRoute --> TerminalArrival: Final Stop Reached
     TerminalArrival --> Inactive: Shift Completed
 ```
+

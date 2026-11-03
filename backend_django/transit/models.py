@@ -7,6 +7,7 @@ Bus, Route, Stop, RouteStop, Schedule, Attendance, Booking, Waitlist, Feedback.
 from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
 
 
 class Bus(models.Model):
@@ -148,12 +149,20 @@ class Attendance(models.Model):
         PRESENT = "PRESENT", "Present"
         LATE = "LATE", "Late Boarding"
         CANCELLED = "CANCELLED", "Cancelled"
+        ABSENT = "ABSENT", "Absent"
 
     student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="attendances")
     bus = models.ForeignKey(Bus, on_delete=models.CASCADE, related_name="attendances")
     stop = models.ForeignKey(Stop, on_delete=models.SET_NULL, null=True, related_name="attendances")
-    date = models.DateField(auto_now_add=True)
-    boarded_at = models.DateTimeField(auto_now_add=True)
+    date = models.DateField(default=timezone.localdate, db_index=True)
+    boarded_at = models.DateTimeField(default=timezone.now, null=True, blank=True)
+    schedule = models.ForeignKey(Schedule, on_delete=models.PROTECT, null=True, blank=True, related_name="attendances")
+    verification_method = models.CharField(max_length=16, default="QR_SIGNED")
+    synced_from_offline = models.BooleanField(default=False)
+    weather = models.CharField(max_length=16, default="CLEAR")
+    is_exam_day = models.BooleanField(default=False)
+    delay_minutes = models.PositiveIntegerField(default=0)
+    is_synthetic = models.BooleanField(default=False)
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.PRESENT)
     qr_hash_token = models.CharField(max_length=128, blank=True)
     verified_by_driver = models.ForeignKey(
@@ -163,6 +172,10 @@ class Attendance(models.Model):
     class Meta:
         db_table = "attendances"
         ordering = ["-boarded_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["student", "schedule", "date"], name="attendance_student_trip_date"),
+            models.UniqueConstraint(fields=["qr_hash_token"], condition=~models.Q(qr_hash_token=""), name="attendance_token_once"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.date} — {self.student.get_full_name()} on Bus {self.bus.bus_number}"
@@ -184,10 +197,14 @@ class Booking(models.Model):
     booking_date = models.DateField()
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.CONFIRMED)
     booked_at = models.DateTimeField(auto_now_add=True)
+    schedule = models.ForeignKey(Schedule, on_delete=models.PROTECT, null=True, blank=True, related_name="bookings")
 
     class Meta:
         db_table = "seat_bookings"
-        unique_together = [("bus", "seat_number", "booking_date")]
+        constraints = [
+            models.UniqueConstraint(fields=["schedule", "seat_number", "booking_date"], condition=models.Q(status="CONFIRMED"), name="booking_active_seat"),
+            models.UniqueConstraint(fields=["student", "schedule", "booking_date"], condition=models.Q(status="CONFIRMED"), name="booking_active_student"),
+        ]
         ordering = ["-booking_date", "seat_number"]
 
     def __str__(self) -> str:
@@ -204,10 +221,13 @@ class Waitlist(models.Model):
     priority_score = models.FloatField(default=1.0)
     created_at = models.DateTimeField(auto_now_add=True)
     is_allocated = models.BooleanField(default=False)
+    schedule = models.ForeignKey(Schedule, on_delete=models.PROTECT, null=True, blank=True, related_name="waitlist")
+    booking_date = models.DateField(default=timezone.localdate)
 
     class Meta:
         db_table = "waitlists"
         ordering = ["-priority_score", "created_at"]
+        constraints = [models.UniqueConstraint(fields=["student", "schedule", "booking_date"], condition=models.Q(is_allocated=False), name="waitlist_active_student")]
 
     def __str__(self) -> str:
         return f"Waitlist {self.student.get_full_name()} for Bus {self.bus.bus_number} (Score: {self.priority_score})"
@@ -243,3 +263,42 @@ class Feedback(models.Model):
 
     def __str__(self) -> str:
         return f"{self.rating}★ [{self.sentiment_label}] by {self.student.get_full_name()}"
+
+
+class DriverAttendance(models.Model):
+    driver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    schedule = models.ForeignKey(Schedule, on_delete=models.PROTECT)
+    date = models.DateField(default=timezone.localdate)
+    check_in_time = models.DateTimeField(default=timezone.now, null=True, blank=True)
+    check_out_time = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=[("PRESENT", "Present"), ("LATE", "Late"), ("ABSENT", "Absent"), ("LEAVE", "Leave")], default="PRESENT")
+    verification_method = models.CharField(max_length=16, default="DRIVER")
+    marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="marked_driver_attendance")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["driver", "schedule", "date"], name="driver_shift_once")]
+        ordering = ["-date", "-check_in_time"]
+
+
+class GpsTelemetryLog(models.Model):
+    bus = models.ForeignKey(Bus, on_delete=models.CASCADE, related_name="gps_logs")
+    route = models.ForeignKey(Route, on_delete=models.SET_NULL, null=True, blank=True)
+    latitude = models.FloatField(validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitude = models.FloatField(validators=[MinValueValidator(-180), MaxValueValidator(180)])
+    speed = models.FloatField(validators=[MinValueValidator(0), MaxValueValidator(200)])
+    recorded_at = models.DateTimeField(default=timezone.now, db_index=True)
+    source = models.CharField(max_length=16, default="DRIVER")
+
+    class Meta:
+        ordering = ["-recorded_at"]
+
+
+class ServiceDay(models.Model):
+    date = models.DateField(unique=True)
+    is_operating_day = models.BooleanField(default=True)
+    weather = models.CharField(max_length=16, default="CLEAR")
+    is_exam_day = models.BooleanField(default=False)
+    is_synthetic = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["date"]

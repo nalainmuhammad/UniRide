@@ -63,6 +63,8 @@ public class RouteGraph
     /// </summary>
     public PathResult FindShortestPathDijkstra(int startNode, int goalNode)
     {
+        if (!_nodeCoordinates.ContainsKey(startNode) || !_nodeCoordinates.ContainsKey(goalNode))
+            return PathResult.NoPath();
         var dist = new Dictionary<int, double>();
         var cameFrom = new Dictionary<int, int>();
         var pq = new PriorityQueue<int, double>();
@@ -108,7 +110,16 @@ public class RouteGraph
         var cameFrom = new Dictionary<int, int>();
         var pq = new PriorityQueue<int, double>();
 
-        fScore[startNode] = HaversineDistance(startNode, goalNode);
+        // Scale the heuristic to the smallest edge-cost/geodesic ratio. This
+        // remains admissible even for schematic edges shorter than geography.
+        var scale = 1.0;
+        foreach (var (from, edges) in _adjacencyList)
+            foreach (var edge in edges)
+            {
+                var straight = HaversineDistance(from, edge.TargetNode);
+                if (straight > 0) scale = Math.Min(scale, edge.EffectiveCost / straight);
+            }
+        fScore[startNode] = scale * HaversineDistance(startNode, goalNode);
         pq.Enqueue(startNode, fScore[startNode]);
 
         while (pq.Count > 0)
@@ -126,7 +137,7 @@ public class RouteGraph
                 {
                     cameFrom[edge.TargetNode] = current;
                     gScore[edge.TargetNode] = tentativeG;
-                    var f = tentativeG + HaversineDistance(edge.TargetNode, goalNode);
+                    var f = tentativeG + scale * HaversineDistance(edge.TargetNode, goalNode);
                     fScore[edge.TargetNode] = f;
                     pq.Enqueue(edge.TargetNode, f);
                 }
@@ -175,9 +186,11 @@ public class RouteGraph
 
         if (path[0] != start) return PathResult.NoPath();
 
-        var totalDistance = costs.GetValueOrDefault(goal, 0);
+        var totalDistance = Enumerable.Range(0, path.Count - 1).Sum(i =>
+            _adjacencyList[path[i]].Where(e => e.TargetNode == path[i + 1])
+                .MinBy(e => e.EffectiveCost).DistanceKm);
         // Estimate ETA at ~30 km/h average campus speed
-        var etaMinutes = (totalDistance / 30.0) * 60.0;
+        var etaMinutes = (costs.GetValueOrDefault(goal, 0) / 30.0) * 60.0;
 
         return new PathResult(path, Math.Round(totalDistance, 3), Math.Round(etaMinutes, 1));
     }

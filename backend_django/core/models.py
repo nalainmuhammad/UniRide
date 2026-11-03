@@ -6,6 +6,7 @@ Custom User model with RBAC, Student/Driver profiles ported from legacy ASP.NET 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
+from .managers import UserManager
 
 
 class User(AbstractUser):
@@ -13,6 +14,8 @@ class User(AbstractUser):
     Custom user extending Django's AbstractUser.
     Ported from legacy User.cs with enhanced role-based access control.
     """
+
+    objects = UserManager()
 
     class Role(models.TextChoices):
         STUDENT = "STUDENT", "Student"
@@ -59,6 +62,11 @@ class StudentProfile(models.Model):
     )
     bus_pass_active = models.BooleanField(default=True)
     qr_code_path = models.CharField(max_length=300, blank=True)
+    department = models.CharField(max_length=80, blank=True)
+    semester = models.PositiveSmallIntegerField(default=3, validators=[MinValueValidator(1), MaxValueValidator(8)])
+    assigned_route = models.ForeignKey("transit.Route", on_delete=models.SET_NULL, null=True, blank=True, related_name="students")
+    assigned_bus = models.ForeignKey("transit.Bus", on_delete=models.SET_NULL, null=True, blank=True, related_name="students")
+    is_synthetic = models.BooleanField(default=False)
 
     class Meta:
         db_table = "student_profiles"

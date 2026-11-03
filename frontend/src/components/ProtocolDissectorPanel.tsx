@@ -1,136 +1,120 @@
 "use client";
-
-import React, { useState, useEffect } from "react";
-import { Network, ShieldCheck, Binary, RefreshCw } from "lucide-react";
-import { dissectWebSocketFrame } from "@/lib/api";
-
+import { useEffect, useState } from "react";
+import { api, Json, socket } from "@/lib/api";
 export default function ProtocolDissectorPanel() {
-  const [frameData, setFrameData] = useState<{
-    protocol: string;
-    fin: boolean;
-    opcode: string;
-    opcode_raw: string;
-    is_control_frame: boolean;
-    is_masked: boolean;
-    masking_key_hex: string;
-    payload_length_bytes: number;
-    header_size_bytes: number;
-    total_frame_bytes: number;
-    protocol_overhead_percent: number;
-    decoded_preview: string;
-    timestamp: number;
-  } | null>(null);
-  const [isCapturing, setIsCapturing] = useState(false);
-  const [rttMs, setRttMs] = useState(14.2);
-  const [jitterMs, setJitterMs] = useState(2.1);
-
-  const fetchDissection = async () => {
-    setIsCapturing(true);
-    const data = await dissectWebSocketFrame();
-    setFrameData(data);
-    setRttMs(+(12.0 + Math.random() * 5.0).toFixed(1));
-    setJitterMs(+(1.5 + Math.random() * 1.5).toFixed(1));
-    setIsCapturing(false);
-  };
-
+  const [hex, setHex] = useState("");
+  const [result, setResult] = useState<Record<string, Json> | null>(null);
+  const [error, setError] = useState("");
+  const [rtt, setRtt] = useState<number[]>([]);
+  const [state, setState] = useState("Connecting…");
   useEffect(() => {
-    fetchDissection();
+    let ws: WebSocket;
+    try {
+      ws = socket("/ws/telemetry/route/all/");
+    } catch {
+      setState("WebSocket unavailable");
+      return;
+    }
+    ws.onopen = () => setState("Connected");
+    ws.onclose = () => setState("Disconnected");
+    ws.onerror = () => setState("Connection unavailable");
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data) as {
+        type: string;
+        client_timestamp?: number;
+      };
+      if (data.type === "pong" && data.client_timestamp)
+        setRtt((prev) => [
+          ...prev.slice(-19),
+          performance.now() - data.client_timestamp!,
+        ]);
+    };
+    const timer = setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN)
+        ws.send(
+          JSON.stringify({ type: "ping", client_timestamp: performance.now() }),
+        );
+    }, 2000);
+    return () => {
+      clearInterval(timer);
+      ws.close();
+    };
   }, []);
-
+  async function dissect() {
+    setError("");
+    try {
+      setResult(
+        await api("/telemetry/dissect/", {
+          method: "POST",
+          body: JSON.stringify({ hex_bytes: hex || undefined }),
+        }),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Dissection failed.");
+    }
+  }
+  const avg = rtt.length ? rtt.reduce((a, b) => a + b, 0) / rtt.length : null;
+  const jitter =
+    rtt.length > 1
+      ? rtt
+          .slice(1)
+          .reduce((sum, value, i) => sum + Math.abs(value - rtt[i]), 0) /
+        (rtt.length - 1)
+      : null;
   return (
-    <div className="card p-6 shadow-sm border-[var(--powder-blue)]">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--ice-blue)]">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--ice-blue)] text-[var(--sapphire)] shadow-xs">
-            <Network className="h-5 w-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-[var(--navy)] font-display">
-              Network Protocol Dissector & Analyzer
-            </h3>
-            <p className="text-xs font-mono text-[var(--sapphire)] font-semibold">
-              RFC 6455 WebSocket Frame Decoder (CN Option E)
-            </p>
-          </div>
+    <section>
+      <h2>Network laboratory</h2>
+      <p>
+        Measure this browser’s WebSocket round trip, then inspect an RFC 6455
+        frame.
+      </p>
+      <div className="metric-grid">
+        <div className="mini-stat">
+          <span>Connection</span>
+          <strong>{state}</strong>
         </div>
-
-        <button
-          onClick={fetchDissection}
-          disabled={isCapturing}
-          className="btn btn-secondary btn-sm flex items-center gap-2"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${isCapturing ? "animate-spin" : ""}`} />
-          <span>Capture Next Frame</span>
-        </button>
+        <div className="mini-stat">
+          <span>Average round trip</span>
+          <strong>{avg === null ? "—" : avg.toFixed(1) + " ms"}</strong>
+        </div>
+        <div className="mini-stat">
+          <span>Observed jitter</span>
+          <strong>{jitter === null ? "—" : jitter.toFixed(1) + " ms"}</strong>
+        </div>
       </div>
-
-      {/* Network Latency Gauges */}
-      <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center font-mono">
-        <div className="rounded-xl bg-[var(--off-white)] p-3 border border-[var(--ice-blue)]">
-          <span className="text-[10px] text-[var(--text-muted)]">Average RTT</span>
-          <p className="text-base font-bold text-[var(--sapphire)]">{rttMs} ms</p>
-        </div>
-        <div className="rounded-xl bg-[var(--off-white)] p-3 border border-[var(--ice-blue)]">
-          <span className="text-[10px] text-[var(--text-muted)]">Packet Jitter</span>
-          <p className="text-base font-bold text-emerald-600">±{jitterMs} ms</p>
-        </div>
-        <div className="rounded-xl bg-[var(--off-white)] p-3 border border-[var(--ice-blue)]">
-          <span className="text-[10px] text-[var(--text-muted)]">Transport Layer</span>
-          <p className="text-base font-bold text-[var(--navy)]">TCP (Port 8000)</p>
-        </div>
-        <div className="rounded-xl bg-[var(--off-white)] p-3 border border-[var(--ice-blue)]">
-          <span className="text-[10px] text-[var(--text-muted)]">Overhead %</span>
-          <p className="text-base font-bold text-[var(--navy)]">
-            {frameData?.protocol_overhead_percent || 4.05}%
+      <label>
+        Frame bytes (hex)
+        <textarea
+          value={hex}
+          onChange={(e) => setHex(e.target.value)}
+          placeholder="Leave empty to generate a labeled example frame."
+        />
+      </label>
+      <button className="primary" onClick={dissect}>
+        Inspect frame
+      </button>
+      {error && <div className="notice error">{error}</div>}
+      {result && (
+        <>
+          <p className="small">
+            {hex
+              ? "User-provided frame"
+              : "Generated example frame; this is not a raw capture of your connection."}
           </p>
-        </div>
-      </div>
-
-      {/* Bit-level RFC 6455 Frame Breakdown */}
-      {frameData && (
-        <div className="mt-5 space-y-3 font-mono text-xs">
-          <div className="rounded-2xl border border-[var(--ice-blue)] bg-[var(--off-white)] p-4 space-y-2">
-            <span className="font-bold text-[var(--navy)] block border-b border-[var(--ice-blue)] pb-1">
-              RFC 6455 BINARY FRAME HEADER BREAKDOWN:
-            </span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-              <div>
-                <span className="text-[var(--text-muted)]">FIN Bit:</span>{" "}
-                <span className="font-bold text-emerald-600">{frameData.fin ? "1 (Final)" : "0"}</span>
+          <div className="data-properties">
+            {Object.entries(result).map(([key, value]) => (
+              <div key={key}>
+                <span>{key.replaceAll("_", " ")}</span>
+                <code>
+                  {typeof value === "object"
+                    ? JSON.stringify(value)
+                    : String(value)}
+                </code>
               </div>
-              <div>
-                <span className="text-[var(--text-muted)]">Opcode:</span>{" "}
-                <span className="font-bold text-[var(--sapphire)]">
-                  {frameData.opcode_raw} ({frameData.opcode})
-                </span>
-              </div>
-              <div>
-                <span className="text-[var(--text-muted)]">Masked:</span>{" "}
-                <span className="font-bold text-[var(--navy)]">{frameData.is_masked ? "True (Client)" : "False"}</span>
-              </div>
-              <div>
-                <span className="text-[var(--text-muted)]">Mask Key:</span>{" "}
-                <span className="font-bold text-[var(--sapphire)]">{frameData.masking_key_hex}</span>
-              </div>
-            </div>
-            <div className="text-[11px] pt-1">
-              <span className="text-[var(--text-muted)]">Frame Size:</span>{" "}
-              <span className="font-bold text-[var(--navy)]">
-                {frameData.total_frame_bytes} bytes ({frameData.header_size_bytes}B header + {frameData.payload_length_bytes}B payload)
-              </span>
-            </div>
+            ))}
           </div>
-
-          <div className="rounded-2xl border border-[var(--ice-blue)] bg-[var(--navy)] p-4 text-[var(--ice-blue)]">
-            <span className="text-[10px] text-[var(--powder-blue)] block mb-1">
-              DECODED WEBSOCKET JSON PAYLOAD:
-            </span>
-            <code className="text-[11px] font-mono break-all text-white">
-              {frameData.decoded_preview}
-            </code>
-          </div>
-        </div>
+        </>
       )}
-    </div>
+    </section>
   );
 }

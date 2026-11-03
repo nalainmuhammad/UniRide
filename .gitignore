@@ -28,7 +28,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+/lib/
 lib64/
 parts/
 sdist/
@@ -133,3 +133,7 @@ docker-data/
 Thumbs.db
 ehthumbs.db
 [Dd]esktop.ini
+.worktmp/
+.local/
+data/synthetic/*.csv
+data/synthetic/*.zip

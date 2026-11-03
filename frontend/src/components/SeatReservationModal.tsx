@@ -1,226 +1,122 @@
 "use client";
-
-import React, { useState } from "react";
-import { X, Check, Sparkles, UserCheck, Armchair } from "lucide-react";
-import { reserveSeat } from "@/lib/api";
-
-interface SeatReservationModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  busNumber?: string;
-  busId?: number;
-  routeId?: number;
-}
-
+import { useEffect, useState } from "react";
+import { api, Schedule, today } from "@/lib/api";
+import { Dialog } from "./RecordManager";
 export default function SeatReservationModal({
-  isOpen,
+  schedule,
   onClose,
-  busNumber = "BUS-01",
-  busId = 1,
-  routeId = 1,
-}: SeatReservationModalProps) {
-  const [selectedSeat, setSelectedSeat] = useState<number | null>(6);
-  const [isBooking, setIsBooking] = useState(false);
-  const [bookingSuccess, setBookingSuccess] = useState<string | null>(null);
-
-  if (!isOpen) return null;
-
-  // Occupied seats
-  const occupiedSeats = new Set([
-    1, 2, 3, 4, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34,
-  ]);
-
-  const handleConfirmReservation = async () => {
-    if (!selectedSeat) return;
-    setIsBooking(true);
-    const res = await reserveSeat(busId, routeId, selectedSeat);
-    setIsBooking(false);
-    setBookingSuccess(res.message || `Seat #${selectedSeat} successfully allocated!`);
-    setTimeout(() => {
-      setBookingSuccess(null);
-      onClose();
-    }, 1800);
-  };
-
-  // 10 rows of 4 seats = 40 seats, arranged in 2 pairs per row with an aisle
-  const rows = Array.from({ length: 10 }, (_, r) => {
-    const start = r * 4 + 1;
-    return {
-      left: [start, start + 1],
-      right: [start + 2, start + 3],
-    };
-  });
-
+  onSaved,
+}: {
+  schedule: Schedule;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [day, setDay] = useState(today());
+  const [seats, setSeats] = useState<{
+    capacity: number;
+    booked_seats: number[];
+    available: number;
+  } | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  useEffect(() => {
+    setSeats(null);
+    setSelected(null);
+    setError("");
+    api<{ capacity: number; booked_seats: number[]; available: number }>(
+      "/transit/schedules/" + schedule.id + "/seats/?date=" + day,
+    )
+      .then(setSeats)
+      .catch((e) => setError(e.message));
+  }, [schedule.id, day]);
+  async function reserve() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ message: string }>("/transit/seats/reserve/", {
+        method: "POST",
+        body: JSON.stringify({
+          schedule_id: schedule.id,
+          booking_date: day,
+          preferred_seat: selected,
+        }),
+      });
+      setSuccess(result.message);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Reservation failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="modal-content max-w-md max-h-[90vh] flex flex-col p-6 shadow-2xl relative"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          aria-label="Close modal"
-          className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--ice-blue-light)] text-[var(--navy)] hover:bg-[var(--ice-blue)] transition-colors z-20"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
-        {/* Modal Header (Fixed) */}
-        <div className="flex items-center gap-3 pb-3 border-b border-[var(--ice-blue)] shrink-0">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--sapphire)] text-white shadow-md shadow-blue-500/20 shrink-0">
-            <Armchair className="h-5 w-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-[var(--navy)] font-display">
-              Reserve Seat • {busNumber}
-            </h3>
-            <p className="text-xs font-mono text-[var(--sapphire)] font-semibold flex items-center gap-1">
-              <Sparkles className="h-3 w-3" />
-              AVL Tree Balanced Load Engine
-            </p>
-          </div>
+    <Dialog title="Choose your seat" onClose={onClose}>
+      <p>
+        {schedule.route_name} • {schedule.shift_type.toLowerCase()} •{" "}
+        {schedule.departure_time.slice(0, 5)}
+      </p>
+      <label>
+        Travel date
+        <input
+          type="date"
+          value={day}
+          min={today()}
+          onChange={(e) => setDay(e.target.value)}
+        />
+      </label>
+      {error && (
+        <div className="notice error" role="alert">
+          {error}
         </div>
-
-        {bookingSuccess ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-3 text-center animate-[modalSlideUp_0.3s_ease-out]">
-            <div className="w-16 h-16 rounded-3xl bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-lg">
-              <UserCheck className="h-8 w-8 animate-bounce" />
-            </div>
-            <div>
-              <p className="text-lg font-bold text-[var(--navy)] font-display">{bookingSuccess}</p>
-              <p className="text-xs text-[var(--text-secondary)] mt-1">
-                Your cryptographic boarding pass is now updated with Seat #{selectedSeat}.
+      )}
+      {success ? (
+        <div className="notice success" role="status">
+          {success}
+        </div>
+      ) : (
+        <>
+          {seats ? (
+            <>
+              <p className="small">
+                {seats.available} available of {seats.capacity} seats
               </p>
-            </div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-mono font-bold mt-2 border border-emerald-200">
-              <Check className="h-3.5 w-3.5" /> Confirmed on Shuttle {busNumber}
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Legend bar */}
-            <div className="my-3 flex items-center justify-around rounded-xl bg-[var(--ice-blue-light)] py-2 px-3 text-xs font-mono shrink-0 border border-[var(--ice-blue)]">
-              <div className="flex items-center gap-1.5">
-                <div className="h-3.5 w-3.5 rounded-md bg-white border border-[var(--powder-blue)]" />
-                <span className="text-[var(--text-secondary)]">Available</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="h-3.5 w-3.5 rounded-md bg-[var(--navy)]" />
-                <span className="text-[var(--text-secondary)]">Occupied</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="h-3.5 w-3.5 rounded-md bg-[var(--sapphire)]" />
-                <span className="text-[var(--sapphire)] font-bold">Selected</span>
-              </div>
-            </div>
-
-            {/* Scrollable Bus Cabin Layout */}
-            <div className="flex-1 overflow-y-auto pr-1 space-y-3 min-h-[260px] max-h-[340px] rounded-2xl border border-[var(--powder-blue)] bg-[var(--off-white)] p-3">
-              {/* Front Cabin Indicator */}
-              <div className="text-center py-1 bg-white rounded-xl border border-[var(--ice-blue)] text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-wider font-semibold">
-                🚌 FRONT / DRIVER CABIN
-              </div>
-
-              {/* Rows */}
-              <div className="space-y-2">
-                {rows.map((row, rIdx) => (
-                  <div key={rIdx} className="flex items-center justify-between gap-2">
-                    {/* Left 2 seats */}
-                    <div className="flex gap-2 flex-1 justify-end">
-                      {row.left.map((seat) => {
-                        const isOccupied = occupiedSeats.has(seat);
-                        const isSelected = selectedSeat === seat;
-                        return (
-                          <button
-                            key={seat}
-                            type="button"
-                            disabled={isOccupied}
-                            onClick={() => setSelectedSeat(seat)}
-                            className={`h-9 w-12 rounded-xl font-mono text-xs font-bold transition-all flex items-center justify-center ${
-                              isOccupied
-                                ? "bg-[var(--ice-blue-dark)] text-slate-500 cursor-not-allowed opacity-50"
-                                : isSelected
-                                ? "bg-[var(--sapphire)] text-white shadow-md shadow-blue-500/30 ring-2 ring-[var(--sapphire-light)] scale-105"
-                                : "bg-white text-[var(--navy)] border border-[var(--powder-blue)] hover:border-[var(--sapphire)] hover:bg-[var(--ice-blue-light)] active:scale-95"
-                            }`}
-                          >
-                            {seat}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Aisle */}
-                    <div className="w-6 text-center text-[9px] font-mono text-[var(--text-muted)] select-none">
-                      |
-                    </div>
-
-                    {/* Right 2 seats */}
-                    <div className="flex gap-2 flex-1 justify-start">
-                      {row.right.map((seat) => {
-                        const isOccupied = occupiedSeats.has(seat);
-                        const isSelected = selectedSeat === seat;
-                        return (
-                          <button
-                            key={seat}
-                            type="button"
-                            disabled={isOccupied}
-                            onClick={() => setSelectedSeat(seat)}
-                            className={`h-9 w-12 rounded-xl font-mono text-xs font-bold transition-all flex items-center justify-center ${
-                              isOccupied
-                                ? "bg-[var(--ice-blue-dark)] text-slate-500 cursor-not-allowed opacity-50"
-                                : isSelected
-                                ? "bg-[var(--sapphire)] text-white shadow-md shadow-blue-500/30 ring-2 ring-[var(--sapphire-light)] scale-105"
-                                : "bg-white text-[var(--navy)] border border-[var(--powder-blue)] hover:border-[var(--sapphire)] hover:bg-[var(--ice-blue-light)] active:scale-95"
-                            }`}
-                          >
-                            {seat}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+              <div className="seat-grid">
+                {Array.from(
+                  { length: seats.capacity },
+                  (_, index) => index + 1,
+                ).map((seat) => (
+                  <button
+                    key={seat}
+                    disabled={seats.booked_seats.includes(seat)}
+                    aria-pressed={selected === seat}
+                    className={selected === seat ? "selected" : ""}
+                    onClick={() => setSelected(seat)}
+                  >
+                    {seat}
+                  </button>
                 ))}
               </div>
-
-              {/* Rear Exit Indicator */}
-              <div className="text-center py-1 bg-white rounded-xl border border-[var(--ice-blue)] text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-wider font-semibold">
-                🚪 REAR EXIT
-              </div>
-            </div>
-
-            {/* Bottom Actions (Fixed at bottom) */}
-            <div className="pt-3 mt-2 border-t border-[var(--ice-blue)] flex items-center justify-between shrink-0">
-              <div>
-                <span className="text-[11px] text-[var(--text-muted)] block">Selected Assignment:</span>
-                <span className="font-mono text-sm font-extrabold text-[var(--navy)]">
-                  {selectedSeat ? `Seat #${selectedSeat}` : "None"}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="btn btn-secondary btn-sm text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedSeat || isBooking}
-                  onClick={handleConfirmReservation}
-                  className="btn btn-primary btn-sm flex items-center gap-1.5 font-semibold text-xs shadow-md"
-                >
-                  <Check className="h-4 w-4" />
-                  <span>{isBooking ? "Allocating..." : "Confirm Seat"}</span>
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+              <button
+                className="primary full"
+                disabled={busy}
+                onClick={reserve}
+              >
+                {busy
+                  ? "Saving…"
+                  : seats.available === 0
+                    ? "Join trip waitlist"
+                    : selected
+                      ? "Reserve seat " + selected
+                      : "Assign an available seat"}
+              </button>
+            </>
+          ) : (
+            <p>Checking seats…</p>
+          )}
+        </>
+      )}
+    </Dialog>
   );
 }

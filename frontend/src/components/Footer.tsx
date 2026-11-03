@@ -38,7 +38,8 @@ export default function Footer() {
               </span>
             </div>
             <p className="text-sm leading-relaxed text-[var(--powder-blue-dark)] mb-6">
-              Intelligent campus transport management system. Making university commuting smarter, safer, and more efficient.
+              Intelligent campus transport management system. Making university
+              commuting smarter, safer, and more efficient.
             </p>
             <div className="flex gap-3">
               {/* Social icons as simple circles */}
@@ -116,19 +117,29 @@ export default function Footer() {
             </h4>
             <ul className="space-y-3">
               <li className="flex items-start gap-3">
-                <MapPin size={16} className="mt-0.5 text-[var(--sapphire-light)] flex-shrink-0" />
+                <MapPin
+                  size={16}
+                  className="mt-0.5 text-[var(--sapphire-light)] flex-shrink-0"
+                />
                 <span className="text-sm text-[var(--powder-blue-dark)]">
-                  University of Engineering & Technology, G.T. Road, Lahore, Pakistan
+                  University of Engineering & Technology, G.T. Road, Lahore,
+                  Pakistan
                 </span>
               </li>
               <li className="flex items-center gap-3">
-                <Phone size={16} className="text-[var(--sapphire-light)] flex-shrink-0" />
+                <Phone
+                  size={16}
+                  className="text-[var(--sapphire-light)] flex-shrink-0"
+                />
                 <span className="text-sm text-[var(--powder-blue-dark)]">
                   +92 42 9902 9000
                 </span>
               </li>
               <li className="flex items-center gap-3">
-                <Mail size={16} className="text-[var(--sapphire-light)] flex-shrink-0" />
+                <Mail
+                  size={16}
+                  className="text-[var(--sapphire-light)] flex-shrink-0"
+                />
                 <span className="text-sm text-[var(--powder-blue-dark)]">
                   transport@uet.edu.pk
                 </span>
@@ -142,13 +153,20 @@ export default function Footer() {
       <div className="border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-xs text-[var(--powder-blue-dark)]">
-            © {new Date().getFullYear()} UniRide — UET Lahore. All rights reserved.
+            © {new Date().getFullYear()} UniRide — UET Lahore. All rights
+            reserved.
           </p>
           <div className="flex gap-6">
-            <Link href="#" className="text-xs text-[var(--powder-blue-dark)] hover:text-white transition-colors">
+            <Link
+              href="#"
+              className="text-xs text-[var(--powder-blue-dark)] hover:text-white transition-colors"
+            >
               Privacy Policy
             </Link>
-            <Link href="#" className="text-xs text-[var(--powder-blue-dark)] hover:text-white transition-colors">
+            <Link
+              href="#"
+              className="text-xs text-[var(--powder-blue-dark)] hover:text-white transition-colors"
+            >
               Terms of Service
             </Link>
           </div>

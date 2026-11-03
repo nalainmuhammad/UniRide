@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "students": 3000,
+  "attendance": 132000,
+  "calendar_days": 30,
+  "operating_days": 22,
+  "routes": 12,
+  "buses": 60,
+  "drivers": 60,
+  "statuses": {
+    "ABSENT": 33196,
+    "PRESENT": 82987,
+    "LATE": 15817
+  },
+  "files_verified": 12
+}

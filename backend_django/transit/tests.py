@@ -5,6 +5,8 @@ attendance check-in, and algorithmic endpoint integration.
 """
 
 from datetime import date, time, timedelta
+from core.models import StudentProfile
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient, APITestCase
@@ -81,10 +83,13 @@ class BookingModelTests(TestCase):
         self.student = User.objects.create_user(username="book_student", password="TestPass123", role=User.Role.STUDENT)
         self.bus = Bus.objects.create(bus_number="BK-01", registration_plate="BK-001", capacity=50)
         self.route = Route.objects.create(name="Booking Route", code="BR-01", origin="A", destination="B")
+        driver = User.objects.create_user(username="booking_driver", role="DRIVER")
+        self.schedule = Schedule.objects.create(bus=self.bus, route=self.route, driver=driver,
+            departure_time=time(7), expected_arrival_time=time(8), operating_days="Mon,Tue,Wed,Thu,Fri,Sat,Sun")
 
     def test_create_booking(self):
         booking = Booking.objects.create(
-            student=self.student, bus=self.bus, route=self.route,
+            student=self.student, bus=self.bus, route=self.route, schedule=self.schedule,
             seat_number=5, booking_date=date.today()
         )
         self.assertEqual(booking.status, Booking.Status.CONFIRMED)
@@ -92,13 +97,13 @@ class BookingModelTests(TestCase):
 
     def test_duplicate_seat_blocked(self):
         Booking.objects.create(
-            student=self.student, bus=self.bus, route=self.route,
+            student=self.student, bus=self.bus, route=self.route, schedule=self.schedule,
             seat_number=10, booking_date=date.today()
         )
         student2 = User.objects.create_user(username="book_student2", password="TestPass123", role=User.Role.STUDENT)
-        with self.assertRaises(Exception):
+        with self.assertRaises(IntegrityError), transaction.atomic():
             Booking.objects.create(
-                student=student2, bus=self.bus, route=self.route,
+                student=student2, bus=self.bus, route=self.route, schedule=self.schedule,
                 seat_number=10, booking_date=date.today()
             )
 
@@ -121,7 +126,6 @@ class FeedbackModelTests(TestCase):
 
 
 @override_settings(
-    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
     CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}},
     CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
 )
@@ -149,6 +153,11 @@ class TransitAPITests(APITestCase):
             name="API Stop", code="AS-01",
             latitude=33.68, longitude=73.05
         )
+        driver = User.objects.create_user(username="api_driver", role="DRIVER")
+        self.schedule = Schedule.objects.create(bus=self.bus, route=self.route, driver=driver,
+            departure_time=time(7), expected_arrival_time=time(8), operating_days="Mon,Tue,Wed,Thu,Fri,Sat,Sun")
+        StudentProfile.objects.create(user=self.student, roll_number="API-001", assigned_route=self.route)
+
 
     def test_list_buses(self):
         response = self.client.get("/api/v1/transit/buses/")
@@ -165,8 +174,7 @@ class TransitAPITests(APITestCase):
     def test_seat_reservation_endpoint(self):
         self.client.force_authenticate(user=self.student)
         data = {
-            "bus_id": self.bus.id,
-            "route_id": self.route.id,
+            "schedule_id": self.schedule.id,
             "booking_date": str(date.today()),
         }
         response = self.client.post("/api/v1/transit/seats/reserve/", data, format="json")
@@ -179,18 +187,17 @@ class TransitAPITests(APITestCase):
         self.bus.save()
         # Fill all seats
         for i in range(1, 51):
-            User.objects.create_user(username=f"fill_{i}", password="TestPass123", role=User.Role.STUDENT)
+            User.objects.create_user(username=f"fill_{i}", role=User.Role.STUDENT)
         for i in range(1, 51):
             user = User.objects.get(username=f"fill_{i}")
             Booking.objects.create(
-                student=user, bus=self.bus, route=self.route,
+                student=user, bus=self.bus, route=self.route, schedule=self.schedule,
                 seat_number=i, booking_date=date.today()
             )
 
         self.client.force_authenticate(user=self.student)
         data = {
-            "bus_id": self.bus.id,
-            "route_id": self.route.id,
+            "schedule_id": self.schedule.id,
             "booking_date": str(date.today()),
         }
         response = self.client.post("/api/v1/transit/seats/reserve/", data, format="json")

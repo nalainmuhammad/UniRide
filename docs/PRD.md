@@ -1,3 +1,9 @@
+> **Implementation note — 27 October 2026:** This document preserves the original
+> proposal. Current behaviour, design decisions, executed checks and remaining
+> optional variants are recorded in [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md),
+> [DESIGN.md](DESIGN.md), and [VERIFICATION.md](VERIFICATION.md). Performance and
+> accuracy targets below are not measured guarantees.
+
 # UniRide (CTMS v2.0) - Product Requirements Document (PRD)
 
 ---
@@ -108,4 +114,5 @@ University campus transit systems face chronic operational inefficiencies:
 - **Language & Runtime Isolation**: Core business logic, APIs, and Data Science in Python 3.12 (Django 5.x); heavy computation and graph algorithms isolated in C# (.NET 10 microservice).
 - **Standards**: IEEE 830-compliant SRS specifications and IEEE 1016 Software Design Documentation.
 - **Security & Privacy**: Zero unencrypted transit communications (TLS 1.3 + mTLS inter-service), zero storage of plain-text passwords (Argon2id/PBKDF2), and strict OWASP Top 10 mitigation.
+
 

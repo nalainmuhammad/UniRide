@@ -4,10 +4,12 @@ All API endpoints are versioned under /api/v1/.
 """
 
 from django.contrib import admin
+from core.health import health
 from django.urls import path, include
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
+    path("health/", health),
     # Admin Panel
     path("admin/", admin.site.urls),
 

@@ -34,7 +34,7 @@ export default function AnimatedCounter({
           observer.unobserve(el);
         }
       },
-      { threshold: 0.2 }
+      { threshold: 0.2 },
     );
 
     observer.observe(el);
@@ -70,9 +70,7 @@ export default function AnimatedCounter({
   }, [hasStarted, target, duration]);
 
   const formatted =
-    decimals > 0
-      ? count.toFixed(decimals)
-      : Math.round(count).toLocaleString();
+    decimals > 0 ? count.toFixed(decimals) : Math.round(count).toLocaleString();
 
   return (
     <span ref={elementRef} className={className}>
