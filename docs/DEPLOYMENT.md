@@ -3,7 +3,7 @@
 Status: deployment files prepared; no service has been published. Docker is not
 installed on the development machine, so a full container/PostgreSQL deployment
 has not been executed here. Local services, builds, migrations, and mTLS have been
-checked separately; see VERIFICATION.md.
+checked separately; see [`SUBJECT_DOCUMENTATION_INDEX.md`](file:///D:/UniRide_Project/docs/SUBJECT_DOCUMENTATION_INDEX.md), [`SE_Implementation_Guide.md`](file:///D:/UniRide_Project/docs/SE_Implementation_Guide.md), and [`CN_Implementation_Guide.md`](file:///D:/UniRide_Project/docs/CN_Implementation_Guide.md).
 
 ## Architecture and prerequisites
 

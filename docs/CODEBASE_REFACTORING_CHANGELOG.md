@@ -1,8 +1,8 @@
 # UniRide Codebase Refactoring Changelog
 
 **Date:** 2026-12-08  
-**Base Audit Report:** [CODEBASE_AUDIT_REPORT.md](file:///D:/UniRide_Project/docs/CODEBASE_AUDIT_REPORT.md)  
-**Detailed Report:** [CODEBASE_REFACTORING_REPORT.md](file:///D:/UniRide_Project/docs/CODEBASE_REFACTORING_REPORT.md)
+**Documentation Index:** [SUBJECT_DOCUMENTATION_INDEX.md](file:///D:/UniRide_Project/docs/SUBJECT_DOCUMENTATION_INDEX.md)  
+**Update Summary:** [SUBJECT_DOCUMENTATION_UPDATE_REPORT.md](file:///D:/UniRide_Project/docs/SUBJECT_DOCUMENTATION_UPDATE_REPORT.md)
 
 ---
 
@@ -19,9 +19,7 @@
 | Path | Category | Purpose |
 |---|---|---|
 | `frontend/src/components/RoutePlannerPanel.tsx` | Category B | Extracted self-contained route optimization, Trie/BK-Tree autocomplete, and K-D tree nearest-stop UI component out of `Workspace.tsx`, unifying 3 duplicate stop `<option>` label expressions via `formatStopOptionLabel`. |
-| `docs/CODEBASE_AUDIT_REPORT.md` | Governance | Pre-cleanup audit classification report documenting Categories A/B/C/D prior to destructive modifications. |
-| `docs/CODEBASE_REFACTORING_REPORT.md` | Governance | Complete 17-section post-refactoring technical report & verification record. |
-| `docs/CODEBASE_REFACTORING_CHANGELOG.md` | Governance | File-by-file summary of all additions, edits, removals, and protected assets. |
+| `docs/CODEBASE_REFACTORING_CHANGELOG.md` | Governance | File-by-file summary of code additions, edits, removals, and protected assets. |
 
 ---
 

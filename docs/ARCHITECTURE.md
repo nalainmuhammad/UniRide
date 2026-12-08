@@ -1,86 +1,48 @@
-# UniRide — implemented architecture
+# UniRide — Implemented Architecture
 
-Updated 26 October 2026. This document describes executable behavior.
+Describes the **currently executing architecture** across Next.js 15, Django 5 / Uvicorn ASGI, and the stateless ASP.NET Core .NET 10 DSA microservice.
 
 ```mermaid
 flowchart LR
-  Browser["Browser: Next.js / React"] --> Gateway["Caddy: HTTPS and WebSocket proxy"]
-  Gateway --> Next["Next.js standalone"]
-  Gateway --> Django["Django REST + Channels ASGI"]
-  Django --> DB[("PostgreSQL 16")]
-  Django --> Redis[("Redis: cache, rate limits, channel groups")]
-  Django -->|"mTLS + internal API key"| DSA["C# .NET 10: request-local algorithms"]
-  Django --> IDS["pandas / scikit-learn / VADER / SimPy"]
+  Browser["Browser: Next.js 15 / React 19"] --> Gateway["Nginx Reverse Proxy (:80 / :443)<br/>deploy/nginx.conf"]
+  Gateway --> Next["Next.js App Router Frontend"]
+  Gateway --> Django["Django 5 REST + Channels Uvicorn ASGI"]
+  Django --> DB[("PostgreSQL 16 (Prod) / SQLite (Local Dev)")]
+  Django --> Redis[("Redis 7.4 (Prod Cache & Channel Layer) / LocMem (Local)")]
+  Django -->|"mTLS :5050 + X-Internal-Api-Key + 2.0s Timeout"| DSA["C# .NET 10 Minimal API: Request-Local DSA"]
+  Django --> IDS["pandas / scikit-learn / VADER Analytics"]
 ```
 
-Local development runs Next.js on 3000, Django on 8000 and C# on 5050. SQLite and
-an in-memory Channels layer work for a single Django process. The local launcher
-uses mTLS when generated certificates are present. Production refuses SQLite,
-missing Redis, or an unsuitable Django secret.
+Local development (`scripts/run-local.ps1`) runs Next.js on `127.0.0.1:3000`, Django/Uvicorn ASGI on `127.0.0.1:8000`, and C# Kestrel on `:5050` with generated local mTLS certificates in `.local/certs/`. Production (`DEBUG=False`) enforces strong `SECRET_KEY`, PostgreSQL, Redis, HSTS, and TLS headers (`uniride/settings.py`).
 
-## State and authorization
+## State & Authorization
 
-Django owns all persistent state. C# receives bounded snapshots and returns
-calculations; it has no database credentials and no shared mutable graph.
+Django owns all persistent relational state. The C# service receives bounded per-request JSON snapshots (`Program.cs`) and holds zero database credentials or shared mutable state.
 
-Roles are STUDENT, DRIVER and ADMIN. Public registration only creates students.
-Staff creation and fleet writes require ADMIN. Student records are scoped to their
-account, and drivers can publish GPS or scan only their assigned trip. Admins can
-operate assigned trips for support. Public reads expose fleet, stops and schedules.
+Roles are `STUDENT`, `DRIVER`, and `ADMIN`. Public registration (`/api/v1/auth/register/`) creates students only; staff provisioning and fleet mutations require `ADMIN`. Drivers scan and report telemetry strictly for their assigned schedules; admins can manage fleet operations, bulk corrections, and exports. Public unauthenticated reads expose fleet buses, UET routes, stops, and schedules.
 
-JWT access tokens use HS256 within Django's single authentication authority.
-Refresh tokens rotate and are blacklisted. Browsers keep tokens in sessionStorage.
-WebSockets carry the access token in a subprotocol, check the allowed Origin and
-authorize the user. Tokens are not placed in URL query strings. Public production
-traffic requires HTTPS; internal C# traffic requires a private CA/client
-certificate plus a random API key. Private keys are never part of the image.
+JWT access tokens use HS256 within Django (`60m` access, `14d` rotating/blacklisted refresh) stored in browser `sessionStorage`. WebSockets authenticate via `JWTWebSocketMiddleware` reading subprotocol `token.<JWT>` (keeping tokens out of query strings) wrapped in `OriginValidator` (`uniride/asgi.py`).
 
-## Transactional transport workflows
+## Transactional Transport Workflows
 
-Reservations lock the schedule row before selecting capacity, with database
-uniqueness for confirmed seats and student/trip/date. Cancellation preserves the
-record and promotes an eligible waitlist member in the same transaction.
-SQLite cannot prove concurrent production locking: use PostgreSQL for multiuser
-deployments and run the PostgreSQL CI job.
+- **Reservations & Waitlists (`transit/services/reservations.py`):** Acquire `Schedule.objects.select_for_update()` before evaluating active bookings and walk-in boardings, enforced with partial unique SQL constraints (`booking_active_seat`, `booking_active_student`). Cancelling promotes eligible waitlisted students atomically inside the same transaction. *(PostgreSQL is required for multi-worker concurrency in production.)*
+- **Boarding Passes (`transit/services/boarding.py`):** Signs 30-second timestamped payloads (`student`, `schedule`, `date`, `nonce`) using `django.core.signing`. Optional Bloom pre-screening (`POST /api/v1/transit/passes/precheck/`) hashes tokens via SHA-256 and queries C# (`MightContain`); admission is always decided solely by cryptographic expiry checks, eligibility checks, duplicate protection (`attendance_token_once`), and row-locked capacity checks.
+- **Manual Corrections & Shifts (`manual_attendance.py`, `attendance_admin.py`):** Individual and atomic bulk student/driver attendance edits retain the marking administrator account and method (`MANUAL` vs `QR_SIGNED` vs `DRIVER`).
 
-Boarding passes are HMAC-signed timestamped payloads containing student, trip,
-date and a nonce. They expire after 30 seconds. Exact signature, assignment,
-duplicate and seating checks determine admission. A Bloom positive never grants
-access. Attendance records refer to the passenger, not the scanning driver.
+## UET Lahore Route Data, DSA & IDS
 
-Driver shifts and manual attendance are separate audited records. Batch marking
-is all-or-nothing; manual changes retain the marking account and method.
+- **Authoritative UET Data (`docs/UET_Lahore_Route_Schedule_Source.md`):** `22` verified active routes (`Route-1`..`Route-22`, excluding `Route-2A`), `229` active stops (preserving bilingual English+Urdu, intentional duplicates, blank labels, `'0'`, and spacing verbatim), `474` morning/afternoon `RouteStop` entries, and `120` schedules.
+- **Coordinates & Telemetry Pause:** Stop coordinates remain `NULL` (`latitude=None, longitude=None`) awaiting review in [`UET_Lahore_Stop_Coordinates_Review.md`](file:///D:/UniRide_Project/docs/UET_Lahore_Stop_Coordinates_Review.md); synthetic GPS telemetry is paused at `0` rows (`PAUSED_AWAITING_COORDINATES`), `KDTree` lookup returns `UNAVAILABLE_NO_COORDINATES`, and `RouteGraph` runs exact timetable-interval Dijkstra (`astarAvailable: false`) until coordinates are approved.
+- **Algorithms & Resilience:** `DSAClient` trips `CircuitBreaker` after `5` consecutive failures (`30s` recovery cooldown) and executes local Python fallbacks (`fallbackUsed: true`). `Trie` + `BKTree` handle prefix and Levenshtein fuzzy stop autocomplete live over mTLS.
+- **IDS Analytics (`ids_analytics/`):** Demand forecasting (`RandomForestRegressor` vs rolling baseline) and absence risk (`LogisticRegression`) evaluate `MORNING` attendance with strictly lagged past features and a `75%` chronological holdout (`900s` bundle cache). `FeedbackSentimentEngine` combines VADER lexicon scoring with precompiled word-boundary topic patterns (`_TOPIC_PATTERNS`).
 
-## Algorithms and analytics
+## Repository Source Map
 
-Graph edges are derived from ordered route stops. Distances are schematic; no road
-or external traffic provider is connected. A* scales its geodesic heuristic to
-remain admissible for supplied edges. Physical distance and congestion-adjusted
-travel time are separate. KD-tree longitude pruning is conservative, including
-near poles and the date line.
-
-The Python circuit breaker opens after five failures and allows a recovery probe
-after 30 seconds. Deterministic local calculations return `fallbackUsed=true`;
-they never report fabricated microservice timings.
-
-Forecasting uses shifted historical features and a chronological holdout. Models
-are refitted on available history after validation and cached for 15 minutes.
-One synthetic month is not evidence of real-world seasonal accuracy. The usage
-model predicts transport absence, not academic dropout. NLP uses VADER plus
-ratings and a fitted LDA model. The digital twin is a seeded discrete-event
-scenario, and causal results are explicitly conditional on assumed probabilities.
-
-## Source map
-
-- `core/`: accounts, profiles, notifications, incidents, permissions and errors.
-- `transit/services/`: reservations, signed boarding and manual attendance.
-- `transit/attendance_admin.py`: bulk marking and trip rosters.
-- `transit/reports.py`: scoped CSV/XLSX/PDF summary downloads.
-- `telemetry/`: JWT/Origin-aware sockets, GPS history and frame laboratory.
-- `ids_analytics/`: reproducible model fitting and scenario analysis.
-- `dsa_client/`: typed snapshot calls, circuit breaker and local fallback.
-- `dsa_service_csharp/Algorithms/`: independent educational C# structures.
-- `frontend/src/components/Workspace.tsx`: role navigation and API workflows.
-- `RecordManager.tsx`, `resources.ts`: common paginated management forms.
-- `scripts/`: configuration, certificate generation, launcher and validation.
-
+- `core/`: custom `User`, profiles, RBAC (`permissions.py`), RFC 7807 exceptions (`exceptions.py`), readiness probe (`health.py`), AST RTM scanner (`rtm.py`), notifications & incidents.
+- `transit/`: UET source parser/importer (`uet_source.py`, `uet_catalog.py`), graph/boarding/reservations/manual services, bulk admin endpoints (`attendance_admin.py`), CSV/XLSX/PDF exports (`reports.py`), DRF views (`views.py`).
+- `ids_analytics/`: `attendance_predictor.py`, `trajectory_analyzer.py`, `sentiment_engine.py`, `views.py`.
+- `telemetry/`: `JWTWebSocketMiddleware`, `BusTrackingConsumer`, `DriverTelemetryConsumer`, `NotificationConsumer`, live fleet polling endpoint.
+- `dsa_client/`: async HTTP/mTLS snapshot client, `CircuitBreaker`, deterministic Python fallbacks.
+- `dsa_service_csharp/`: `Program.cs`, `DTOs/Contracts.cs`, `Algorithms/` (`RouteGraph`, `KDTree`, `Trie`, `BKTree`, `BloomFilter`), `UniRide.DSA.Tests/`.
+- `frontend/src/`: `lib/api.ts`, `lib/resources.ts`, `components/` (`Workspace.tsx`, `RoutePlannerPanel.tsx`, `AnalyticsPanel.tsx`, `RecordManager.tsx`, `LiveMap.tsx`, `DriverScannerModal.tsx`, etc.).
+- `scripts/` & `deploy/`: setup/launcher scripts, mTLS cert tool, dataset generator/validator, `deploy/nginx.conf`, `.github/workflows/ci.yml`.

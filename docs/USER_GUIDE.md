@@ -20,12 +20,15 @@ account names and password in `.local/demo-credentials.json`.
    the office resolve driver reports.
 6. **Reports** exports the full selected rows as CSV or Excel. PDF contains a
    printable summary; directory PDFs show at most the first 100 records.
-7. **Analytics & labs** runs forecasts, usage risk, DBSCAN, NLP, simulation and
-   protocol demonstrations. Choose a route with September history for forecasts.
-   Older pre-existing routes may correctly report insufficient data.
-8. **Smart allocation** assigns currently unassigned students on a route to
-   available buses. The genetic result is a candidate stop order; it does not
-   silently modify the timetable.
+7. **Analytics & labs** runs Random Forest demand forecasts (for morning routes
+   with historical attendance), Logistic Regression absence risk, DBSCAN
+   bottleneck analysis (`PAUSED_AWAITING_COORDINATES` while UET stop coordinates
+   remain unapproved), and VADER sentiment analysis.
+8. **Route planning (`Plan a connection`)** computes Dijkstra timetable paths across
+   verified UET `Route-1..22` morning/afternoon stops and tests Trie + BK-Tree
+   bilingual stop autocomplete (`Qainchi قینچی`). K-D nearest-stop spatial
+   matching reports `UNAVAILABLE_NO_COORDINATES` until stop coordinates are
+   approved.
 
 ## Student
 

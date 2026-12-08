@@ -49,8 +49,11 @@ Local SQLite is for one-process demonstrations. Deployment uses PostgreSQL.
 
 `data/synthetic/` contains **3,000 synthetic students**, **132,000 attendance
 records**, 30 calendar dates for **September 2026**, 22 operating weekdays,
-60 buses, 60 drivers, 12 routes and associated schedules, GPS and feedback.
-Attendance has present, late and explicit absent outcomes for two daily trips.
+60 synthetic buses (`SYN-LHR-0001..0060`), 60 drivers, **22 verified UET Lahore routes**
+(`Route-1..Route-22`, excluding `Route-2A`), **229 stop rows**, **474 morning/afternoon
+route-stop rows**, 120 schedules, and 900 synthetic feedback rows (`0` GPS telemetry
+rows while UET stop coordinates remain `NULL` awaiting approval).
+Attendance has present, late and explicit absent outcomes for morning and afternoon trips.
 
 The generator is reproducible and refuses to overwrite a different existing
 synthetic cohort. Repeating the same command exports without creating duplicates:
@@ -79,16 +82,19 @@ boundary can be checked with `scripts/verify_mtls.py` when using the local launc
 
 ## Documentation
 
-- [Implementation audit and design decisions](docs/IMPLEMENTATION_AUDIT.md)
-- [Current architecture](docs/ARCHITECTURE.md)
-- [Requirement and legacy feature mapping](docs/RTM_REPORT.md)
-- [Software Engineering guide](docs/SE_Implementation_Guide.md)
-- [Information & Data Science guide](docs/IDS_Implementation_Guide.md)
-- [Data Structures & Algorithms guide](docs/DSA_Implementation_Guide.md)
-- [Computer Networks guide](docs/CN_Implementation_Guide.md)
-- [Deployment instructions](docs/DEPLOYMENT.md)
-- [User walkthrough](docs/USER_GUIDE.md)
-- [Original semester-three proposal](docs/3rd_Sem_Project_Improvements.md)
+- [Subject Documentation Index](docs/SUBJECT_DOCUMENTATION_INDEX.md)
+- [Software Engineering Guide](docs/SE_Implementation_Guide.md)
+- [Introduction to Data Science Guide](docs/IDS_Implementation_Guide.md)
+- [Data Structures & Algorithms Guide](docs/DSA_Implementation_Guide.md)
+- [Computer Networks Guide](docs/CN_Implementation_Guide.md)
+- [Current Architecture](docs/ARCHITECTURE.md)
+- [Requirement Traceability Matrix](docs/RTM_REPORT.md)
+- [Codebase Refactoring Changelog](docs/CODEBASE_REFACTORING_CHANGELOG.md)
+- [UET Lahore Route Schedule Source](docs/UET_Lahore_Route_Schedule_Source.md)
+- [Source Inventory](docs/SOURCE_INVENTORY.md)
+- [Deployment Instructions](docs/DEPLOYMENT.md)
+- [User Walkthrough](docs/USER_GUIDE.md)
+- [Original Semester-Three Proposal](docs/3rd_Sem_Project_Improvements.md)
 
 Deployment files are prepared; **nothing has been published**. Read the deployment
 guide before using real data. The synthetic models, schematic routes, inferred

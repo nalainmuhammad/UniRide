@@ -1,8 +1,9 @@
-> **Implementation note — 27 October 2026:** This document preserves the original
-> proposal. Current behaviour, design decisions, executed checks and remaining
-> optional variants are recorded in [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md),
-> [DESIGN.md](DESIGN.md), and [VERIFICATION.md](VERIFICATION.md). Performance and
-> accuracy targets below are not measured guarantees.
+> **Implementation note:** This document preserves the original baseline SRS.
+> Current behaviour, design decisions, and verified checks are recorded in
+> [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN.md](DESIGN.md),
+> [SE_Implementation_Guide.md](SE_Implementation_Guide.md), and
+> [SUBJECT_DOCUMENTATION_INDEX.md](SUBJECT_DOCUMENTATION_INDEX.md). Performance and
+> accuracy targets below are baseline specifications rather than current guarantees.
 
 # UniRide CTMS v2.0 — IEEE 830-1998 Software Requirements Specification (SRS)
 

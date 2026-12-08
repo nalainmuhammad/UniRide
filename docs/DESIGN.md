@@ -58,7 +58,7 @@ Reduced motion disables reveals, drawing, and transitions while preserving all
 content. Focus rings, skip links, accessible dialog titles, and status text are
 included. These design checks are not a claim of a complete WCAG conformance audit.
 
-Active styling: frontend/src/app/globals.css (forms, tables, responsive layouts)
-and experience.css (brand and page composition). Components: PublicHeader,
-JourneyVisual, Motion, Workspace, RecordManager, and the role-specific dialogs.
-Older unused animation/UI components remain source references.
+Active styling: [`frontend/src/app/globals.css`](file:///D:/UniRide_Project/frontend/src/app/globals.css) (forms, tables, responsive layouts)
+and [`frontend/src/app/experience.css`](file:///D:/UniRide_Project/frontend/src/app/experience.css) (brand and page composition). Components: `PublicHeader`,
+`JourneyVisual`, `Motion`, `Workspace`, `RoutePlannerPanel`, `AnalyticsPanel`, `RecordManager`, and role-specific dialogs.
+Unused legacy prototype styles and components have been removed during codebase refactoring.

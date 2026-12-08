@@ -1,96 +1,97 @@
 # UniRide — Computer Networks (CN) Implementation Guide
 
-This guide covers the **Computer Networks (CN)** architecture implemented in UniRide under Section 6.3 of [`UniRide_Combined_Project_Proposal_Updated.docx`](file:///D:/UniRide_Project/docs/UniRide_Combined_Project_Proposal_Updated.docx): JWT security & throttling, Nginx reverse proxy with TLS & edge caching, private inter-service networking with mTLS & timeouts, and telemetry transport / Wireshark verification methodology.
+This guide documents the **actual Computer Networks (CN) architecture, protocols, security controls, and fault-tolerance mechanisms** implemented in UniRide today, verified directly against [`backend_django/`](file:///D:/UniRide_Project/backend_django), [`dsa_service_csharp/Program.cs`](file:///D:/UniRide_Project/dsa_service_csharp/Program.cs), [`frontend/src/lib/api.ts`](file:///D:/UniRide_Project/frontend/src/lib/api.ts), [`deploy/nginx.conf`](file:///D:/UniRide_Project/deploy/nginx.conf), and [`docker-compose.yml`](file:///D:/UniRide_Project/docker-compose.yml).
 
 ---
 
-## 1. Network Architecture & Protocol Flow
+## 1. Network Communication Architecture
+
+UniRide separates external client traffic, application state/WebSockets, and internal DSA RPC calls across distinct trust zones:
 
 ```mermaid
 flowchart LR
-    B["Client Browser<br/>Next.js SPA / Driver Tablet"] -->|"HTTPS (:443) or HTTP (:8080)<br/>TLSv1.2/1.3 + JWT Bearer"| NG["Nginx Gateway (:80/:443)<br/>deploy/nginx.conf"]
-    NG -->|"Proxy / -> HTTP :3000"| FE["Next.js Frontend"]
-    NG -->|"Proxy /api/v1/transit/(routes|stops|route-stops)/<br/>proxy_cache 5m (bypassed if Authorization set)"| BE["Django + Uvicorn ASGI (:8000)"]
-    NG -->|"Proxy /api/* & /admin/ & /health/<br/>proxy_no_cache 1"| BE
-    NG -->|"Upgrade: websocket<br/>Sec-WebSocket-Protocol: token.<JWT>"| WS["Django Channels (/ws/)"]
-    BE -->|"TCP :5432"| DB["PostgreSQL 16 (Internal Network)"]
-    BE -->|"TCP :6379"| RD["Redis 7.4 (Internal Cache & Channel Layer)"]
-    BE -->|"HTTPS mTLS (:5050) + X-Internal-Api-Key<br/>2.0s Timeout + CircuitBreaker"| CS["C# DSA Service (.NET 10 Kestrel)"]
+    B["Browser / Driver Client<br/>Next.js 15 App (frontend/src/lib/api.ts)"] -->|"HTTP :80 / HTTPS :443<br/>REST JSON + JWT Bearer"| NG["Nginx Gateway (deploy/nginx.conf)<br/>TLS 1.2/1.3 + Security Headers"]
+    NG -->|"Proxy / -> HTTP :3000"| FE["Next.js Server"]
+    NG -->|"GET /api/v1/transit/(routes|stops|route-stops)/<br/>proxy_cache 5m (bypassed if Authorization set)"| BE["Django + Uvicorn ASGI (:8000)"]
+    NG -->|"Proxy /api/*, /admin/, /health/<br/>proxy_no_cache 1"| BE
+    NG -->|"Upgrade: websocket (/ws/)<br/>Sec-WebSocket-Protocol: uniride, token.<JWT>"| WS["Django Channels<br/>OriginValidator + JWTWebSocketMiddleware"]
+    BE -->|"TCP :5432"| DB["PostgreSQL 16 (Prod) / SQLite (Local Dev)"]
+    BE -->|"TCP :6379"| RD["Redis 7.4 (Prod Cache + Channel Layer) / LocMem (Local Dev)"]
+    BE -->|"HTTPS mTLS (:5050) + X-Internal-Api-Key<br/>2.0s Timeout + CircuitBreaker"| CS["C# DSA Microservice (.NET 10 Kestrel)"]
 ```
 
+- **Local Development Topology ([`scripts/run-local.ps1`](file:///D:/UniRide_Project/scripts/run-local.ps1)):** Next.js listens on `127.0.0.1:3000` (proxying `/api/*` via [`next.config.ts`](file:///D:/UniRide_Project/frontend/next.config.ts) `API_PROXY_TARGET`), Django/Uvicorn runs on `127.0.0.1:8000` (note `daphne` was removed from `requirements.txt`; `uvicorn` is the single ASGI runtime), and Kestrel C# listens on `:5050` with local mTLS certificates in `.local/certs/`.
+- **Production Fail-Safe Settings ([`uniride/settings.py:215-228`](file:///D:/UniRide_Project/backend_django/uniride/settings.py#L215-L228)):** Refuses startup when `DEBUG=False` if `SECRET_KEY` is weak (`< 50` chars), `DATABASE_URL` uses SQLite, or `REDIS_URL` is missing, and enforces `SECURE_HSTS_SECONDS=31536000`, `SECURE_HSTS_PRELOAD=True`, secure cookies, and `SECURE_CONTENT_TYPE_NOSNIFF=True`.
+
 ---
 
-## 2. CN-A: JWT Authentication, RBAC & Rate Limiting
+## 2. Client-Server API Communication, Authentication & Throttling (`CN-A`)
 
-**Files**: [`uniride/settings.py:121-152`](file:///D:/UniRide_Project/backend_django/uniride/settings.py#L121-L152), [`core/views.py:31-54`](file:///D:/UniRide_Project/backend_django/core/views.py#L31-L54), [`core/permissions.py`](file:///D:/UniRide_Project/backend_django/core/permissions.py).
+### 2.1 Frontend Transport Wrapper ([`frontend/src/lib/api.ts`](file:///D:/UniRide_Project/frontend/src/lib/api.ts))
+- Routes versioned API requests under `/api/v1` (`API_BASE`). Canonical endpoints live under `/api/v1/auth/`, `/api/v1/transit/`, `/api/v1/telemetry/`, and `/api/v1/analytics/` (`uniride/urls.py`; the redundant duplicate `/api/v1/ids/` route alias was removed).
+- Stores access and refresh JWTs in browser `sessionStorage` and attaches `Authorization: Bearer <access>` on authenticated requests.
+- Implements a single shared `refreshing` promise so concurrent `401` responses trigger only one `/auth/refresh/` rotation request before retrying failed calls.
 
-1. **Signed JWT Lifecycle**:
-   - Uses `rest_framework_simplejwt.authentication.JWTAuthentication` with `AUTH_HEADER_TYPES = ("Bearer",)`.
-   - `ACCESS_TOKEN_LIFETIME` defaults to **60 minutes**; `REFRESH_TOKEN_LIFETIME` defaults to **14 days** with `ROTATE_REFRESH_TOKENS = True` and `BLACKLIST_AFTER_ROTATION = True` (sign-out in `logout_view` calls `refresh.blacklist()` after ownership check).
-2. **Role-Based Access Control (`core/permissions.py`)**:
-   - `IsAdmin`, `IsDriverOrAdmin`, `IsStudent`, and `AdminWritePublicRead` reject unauthorized roles with HTTP `403` and unauthenticated private requests with HTTP `401`.
-3. **Request Rate Limiting (`uniride/settings.py:129-136`)**:
+### 2.2 JWT Security, RBAC & Rate Limiting
+**Files:** [`uniride/settings.py:121-159`](file:///D:/UniRide_Project/backend_django/uniride/settings.py#L121-L159), [`core/views.py:31-53`](file:///D:/UniRide_Project/backend_django/core/views.py#L31-L53), [`core/permissions.py`](file:///D:/UniRide_Project/backend_django/core/permissions.py).
+
+1. **JWT Configuration (`SIMPLE_JWT`):**
+   - `ACCESS_TOKEN_LIFETIME`: `60` minutes default (`JWT_ACCESS_TOKEN_LIFETIME_MINUTES`).
+   - `REFRESH_TOKEN_LIFETIME`: `14` days default (`JWT_REFRESH_TOKEN_LIFETIME_DAYS`).
+   - `ROTATE_REFRESH_TOKENS = True` and `BLACKLIST_AFTER_ROTATION = True`; [`logout_view`](file:///D:/UniRide_Project/backend_django/core/views.py#L42-L53) validates token ownership (`str(refresh["user_id"]) == str(request.user.id)`) before calling `refresh.blacklist()`.
+2. **RBAC Policies (`core/permissions.py`):**
+   - `IsAdmin`, `IsDriverOrAdmin`, `IsStudent`, and `AdminWritePublicRead` reject unauthorized calls cleanly with HTTP `401` / `403`.
+3. **Rate Limiting (`REST_FRAMEWORK`):**
    - `AnonRateThrottle`: **`60/minute`**
    - `UserRateThrottle`: **`300/minute`**
-   - Excess requests are rejected with HTTP **`429 Too Many Requests`**.
-   - **Verified**: [`core/tests.py`](file:///D:/UniRide_Project/backend_django/core/tests.py) verifies login JWT issuance (`test_login_and_jwt_token`), rejected expired JWT (`test_expired_jwt_rejected`), and `429` throttling (`test_rate_limiting_blocks_excess_requests`).
+   - Exceeded limits return HTTP **`429 Too Many Requests`** (verified in [`core/tests.py#L154-L165`](file:///D:/UniRide_Project/backend_django/core/tests.py#L154-L165)).
+4. **Structured Error Envelope (`RFC 7807`):**
+   - [`core/exceptions.py`](file:///D:/UniRide_Project/backend_django/core/exceptions.py) serializes all DRF errors as `application/problem+json` containing `type`, `title`, `status`, `detail`, `instance`, and optional `code`.
 
 ---
 
-## 3. CN-B: Nginx Reverse Proxy, HTTPS, Edge Caching & Internal Network Isolation
+## 3. Reverse Proxy, Caching Policies & Internal mTLS (`CN-B`)
 
-**Files**: [`deploy/nginx.conf`](file:///D:/UniRide_Project/deploy/nginx.conf) (160 lines), [`docker-compose.yml`](file:///D:/UniRide_Project/docker-compose.yml) (96 lines), [`transit/views.py:25-44`](file:///D:/UniRide_Project/backend_django/transit/views.py#L25-L44), [`telemetry/views.py`](file:///D:/UniRide_Project/backend_django/telemetry/views.py).
+### 3.1 Nginx Reverse Proxy & Edge Cache Isolation (`deploy/nginx.conf`, 161 lines)
+- **TLS & Security Headers (`L12-15, L85-95`):** Configures HTTP (`:80`) and HTTPS (`:443 ssl`) listeners using `ssl_protocols TLSv1.2 TLSv1.3;`, `server_tokens off;`, `X-Content-Type-Options nosniff`, `Referrer-Policy strict-origin-when-cross-origin`, and `X-Frame-Options DENY`, forwarding `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto`.
+- **Selective Proxy Caching (`L1, L18-31, L97-110`):**
+  - Defines `proxy_cache_path /var/cache/nginx/uniride levels=1:2 keys_zone=uniride_public_cache:10m max_size=100m inactive=10m use_temp_path=off;`.
+  - Caches **only** `GET`/`HEAD` `200` responses matching `/api/v1/transit/(routes|stops|route-stops)/` for `5m`, immediately bypassing cache when `$http_authorization` is set (`proxy_cache_bypass $http_authorization; proxy_no_cache $http_authorization;`), exposing `X-Cache-Status`.
+  - Forces `proxy_no_cache 1; proxy_cache_bypass 1;` on all `/api/`, `/admin/`, and `/health/` locations.
+- **Origin `Cache-Control` Enforcement ([`transit/views.py:25-46`](file:///D:/UniRide_Project/backend_django/transit/views.py#L25-L46), [`core/views.py:77-79`](file:///D:/UniRide_Project/backend_django/core/views.py#L77-L79), [`telemetry/views.py`](file:///D:/UniRide_Project/backend_django/telemetry/views.py)):**
+  - `PublicEdgeCacheMixin` sets `public, max-age=300` for un-personalized `200` `GET/HEAD` route/stop reads, switching to `private, no-store` whenever `mine=true`.
+  - `PrivateNoCacheMixin`, `profile_view`, `ScheduleViewSet.seats`, `boarding_pass`, `pass_precheck`, `verify_and_checkin_attendance`, and `live_fleet_telemetry_view` explicitly set `private, no-store` or `no-store`.
+- **Container Network Isolation ([`docker-compose.yml`](file:///D:/UniRide_Project/docker-compose.yml), 96 lines):**
+  - Only `gateway` (`nginx:1.27-alpine`) exposes host ports (`8080:80`, `443:443`). `db`, `redis`, `backend`, `frontend`, and `dsa` communicate strictly on Compose's private bridge network.
 
-### 3.1 Nginx Configuration (`deploy/nginx.conf`)
-- **HTTP (`:80`) and HTTPS (`:443 ssl`)**: Terminates TLS using `TLSv1.2` / `TLSv1.3` with the demo certificate (`/etc/nginx/certs/server.crt`, generated locally by [`scripts/create_certificates.py`](file:///D:/UniRide_Project/scripts/create_certificates.py)).
-- **Security Headers (`L12-15, L92-95`)**: `server_tokens off;`, `X-Content-Type-Options nosniff`, `Referrer-Policy strict-origin-when-cross-origin`, `X-Frame-Options DENY`.
-- **Selective Edge Caching (`L1, L18-31, L97-110`)**:
-  - Defines `proxy_cache_path /var/cache/nginx/uniride levels=1:2 keys_zone=uniride_public_cache:10m max_size=100m inactive=10m`.
-  - Applies `proxy_cache uniride_public_cache; proxy_cache_valid 200 5m;` **only** on `GET`/`HEAD` requests matching `/api/v1/transit/(routes|stops|route-stops)/`, **bypassed immediately** whenever `$http_authorization` is present (`proxy_cache_bypass $http_authorization; proxy_no_cache $http_authorization;`) and instrumented via `X-Cache-Status` (`HIT`/`MISS`/`BYPASS`).
-  - Explicitly **disables caching** (`proxy_no_cache 1; proxy_cache_bypass 1;`) on `/api/`, `/admin/`, and `/health/`.
-- **Origin Response Headers (`transit/views.py:25-44`, `core/views.py:78`)**:
-  - `PublicEdgeCacheMixin` emits `Cache-Control: public, max-age=300` on un-personalized `GET/HEAD` `200` responses (and `private, no-store` if `mine=true`).
-  - `PrivateNoCacheMixin`, `profile_view`, `boarding_pass`, `verify_and_checkin_attendance`, and `live_fleet_telemetry_view` enforce `Cache-Control: private, no-store` or `no-store`. (Tested in `transit/tests.py::test_edge_cache_control_headers`.)
+### 3.2 Mutual TLS & Resilient Service-to-Service Communication
+**Files:** [`dsa_service_csharp/Program.cs:13-51`](file:///D:/UniRide_Project/dsa_service_csharp/Program.cs#L13-L51), [`dsa_client/client.py:15-70`](file:///D:/UniRide_Project/backend_django/dsa_client/client.py#L15-L70), [`scripts/create_certificates.py`](file:///D:/UniRide_Project/scripts/create_certificates.py), [`scripts/verify_mtls.py`](file:///D:/UniRide_Project/scripts/verify_mtls.py).
 
-### 3.2 Private Internal Network & Microservice Isolation
-- In [`docker-compose.yml`](file:///D:/UniRide_Project/docker-compose.yml), **only `gateway` (`nginx:1.27-alpine`) maps host ports** (`8080:80`, `443:443`). PostgreSQL (`db`), Redis (`redis`), Next.js (`frontend`), Django (`backend`), and ASP.NET Core (`dsa:5050`) sit strictly inside Docker's internal bridge network with zero public host port bindings.
-- **Service-to-Service Mutual TLS (`Program.cs:13-37` & `dsa_client/client.py:52-60`)**:
-  - Kestrel loads PKCS#12 server credentials (`DSA_SERVER_CERT`/`DSA_SERVER_KEY`), sets `ClientCertificateMode.RequireCertificate`, validates client chains against custom `DSA_CA_CERT` with client-auth EKU `1.3.6.1.5.5.7.3.2`, and verifies `X-Internal-Api-Key` via constant-time SHA-256 comparison (`CryptographicOperations.FixedTimeEquals`).
-  - `DSAClient` enforces `timeout = 2.0s` (`self.timeout = 2.0`) and fails over to local Python computation via `CircuitBreaker` on timeout/connection failure (verified both live over mTLS on `https://127.0.0.1:5050` and during mocked outage tests).
-
----
-
-## 4. Location Polling, WebSockets & Wireshark Verification Methodology (`CN-POLL`, `CN-C`)
-
-### 4.1 Live Fleet Polling & WebSockets
-- **Regular Polling Endpoint (`CN-POLL`)**: `GET /api/v1/telemetry/live-fleet/` ([`telemetry/views.py`](file:///D:/UniRide_Project/backend_django/telemetry/views.py)) returns active bus coordinates, speed, occupancy, capacity, and `last_telemetry_at` with `Cache-Control: no-store` (consumed every few seconds by the frontend live map via `fetchBuses`, verified in `transit/tests.py::test_live_fleet_polling_endpoint`).
-- **Preserved RFC 6455 WebSocket Channels ([`telemetry/consumers.py`](file:///D:/UniRide_Project/backend_django/telemetry/consumers.py), [`telemetry/middleware.py`](file:///D:/UniRide_Project/backend_django/telemetry/middleware.py))**:
-  - Supports `/ws/bus-tracking/...`, `/ws/driver/telemetry/`, and `/ws/notifications/` alongside polling.
-  - Passes JWT inside WebSocket `Sec-WebSocket-Protocol` (`token.<JWT>`, keeping tokens out of URL query strings/server logs) and enforces `OriginValidator`.
-
-### 4.2 Wireshark Traffic Analysis Guide (Section 6.3-C)
-When demonstrating traffic capture on loopback (`lo0` / `Npcap Loopback Adapter` in Windows Wireshark) against Docker Nginx (`localhost:8080` HTTP / `localhost:443` HTTPS):
-
-1. **TCP 3-Way Handshake Inspection**:
-   - Filter: `tcp.port == 8080 || tcp.port == 443`
-   - Capture frames showing `[SYN]` → `[SYN, ACK]` → `[ACK]` before the first HTTP request or TLS handshake, confirming TCP MSS and window scaling.
-2. **TLS 1.2 / 1.3 Handshake Analysis**:
-   - Filter: `tls.handshake` on port `443` (`https://localhost`)
-   - Inspect `ClientHello` (supported cipher suites, SNI/ALPN), `ServerHello` + self-signed `Certificate` (`.local/certs/server.crt`), key exchange (`ECDHE`), and encrypted `Application Data`. On internal mTLS (`127.0.0.1:5050`), note that client certificate `Certificate` + `CertificateVerify` also appear from `DSAClient`.
-3. **Polling Request Size, Delay & Throughput Measurement**:
-   - Filter: `http.request.uri contains "/api/v1/telemetry/live-fleet/"` (over `:8080` HTTP for plaintext payload inspection).
-   - Measure single poll request frame bytes (~400–600 B depending on cookies/headers), response JSON payload size (`Bus.objects.filter(is_active=True)`), HTTP round-trip delta (`http.time`), and edge caching difference on `GET /api/v1/transit/routes/` (`X-Cache-Status: MISS` vs `HIT`).
-   - Clearly label: simulated GPS telemetry (`source="SYNTHETIC"`) vs live browser polling vs mTLS internal RPC traffic.
+1. **Kestrel Mutual TLS Enforcement (`Program.cs:13-37`):** When `DSA_REQUIRE_MTLS=true`, Kestrel loads the PKCS#12 server certificate (`DSA_SERVER_CERT`/`DSA_SERVER_KEY`), enforces `ClientCertificateMode.RequireCertificate`, builds an offline X.509 trust chain anchored to `DSA_CA_CERT` (`CustomRootTrust`, `NoCheck` revocation for private CA), and requires client-auth EKU `1.3.6.1.5.5.7.3.2`.
+2. **Internal Shared Secret (`Program.cs:38-51`):** Validates `DSA_INTERNAL_API_KEY` ($\ge 32$ chars at startup) against incoming `X-Internal-Api-Key` headers using SHA-256 + constant-time comparison (`CryptographicOperations.FixedTimeEquals`), returning `401` on mismatch (bypassed only on `/api/dsa/health`). Request bodies are capped at `2 MB` (`MaxRequestBodySize = 2 * 1024 * 1024`).
+3. **Timeout & Circuit Breaker Failover (`dsa_client/client.py:15-70`):** `DSAClient` configures `httpx.AsyncClient(timeout=2.0, verify=ssl_context)` with the CA and client certificate. `CircuitBreaker` tracks failures (`failure_threshold=5`, `recovery_time_sec=30`), returning `None` cleanly so callers run deterministic Python fallbacks (`fallbackUsed: true`) rather than propagating `500`/`502` errors.
 
 ---
 
-## 5. Honest Verification Status & Remaining CN Work
+## 4. Real-Time Telemetry Transport: Polling & WebSockets (`CN-POLL`)
 
-| Requirement | Status | Verification / Gap Note |
+- **Live Fleet REST Polling (`CN-POLL`, [`telemetry/views.py`](file:///D:/UniRide_Project/backend_django/telemetry/views.py)):**
+  - `GET /api/v1/telemetry/live-fleet/` (`AllowAny`) returns active bus positions, speeds, occupancies, capacities, and `last_telemetry_at` with `Cache-Control: no-store`.
+- **Authenticated RFC 6455 WebSockets (`uniride/asgi.py`, `telemetry/routing.py`, [`telemetry/middleware.py`](file:///D:/UniRide_Project/backend_django/telemetry/middleware.py), [`telemetry/consumers.py`](file:///D:/UniRide_Project/backend_django/telemetry/consumers.py)):**
+  - `ProtocolTypeRouter` wraps WebSocket connections in `OriginValidator(..., settings.CORS_ALLOWED_ORIGINS)` + `JWTWebSocketMiddleware` (legacy `AuthMiddlewareStack` and `AllowedHostsOriginValidator` imports were removed as unused).
+  - Browsers pass tokens via WebSocket subprotocol headers (`["uniride", "token.<JWT>"]` in [`frontend/src/lib/api.ts#L309-L312`](file:///D:/UniRide_Project/frontend/src/lib/api.ts#L309-L312)) instead of query strings, keeping JWTs out of HTTP access logs.
+  - Endpoints: `/ws/bus-tracking/<route_id>/` (authenticated viewers), `/ws/driver/telemetry/` (`DRIVER` / `ADMIN`, throttled to $\ge 1\text{s}$ between broadcasts via `DriverTelemetryConsumer`), and `/ws/notifications/` (`notifications_all` + `notifications_<role>`). Inbound WebSocket frames > `4,096` bytes close with code `4400`; unauthenticated sockets close with `4401`/`4403`.
+- **Shared Telemetry Persistence ([`telemetry/services.py`](file:///D:/UniRide_Project/backend_django/telemetry/services.py)):** Both WebSocket (`DriverTelemetryConsumer`) and HTTP (`BusViewSet.update_telemetry`) validate schedule ownership via `require_driver`, enforce coordinate/speed ranges, persist `GpsTelemetryLog` rows, and fan out `fleet_location_update` channel group messages. *(Currently runtime GPS generation is paused at `0` rows while stop coordinates remain `NULL`.)*
+
+---
+
+## 5. Honest Verification & Testing Matrix
+
+| Requirement / Layer | Actual Execution Evidence | Status |
 |---|---|---|
-| **CN-A**: JWT login, refresh blacklist, RBAC, throttling | **Completed & Verified** | Covered by `core/tests.py` & `transit/test_workflows.py` in passing Django suite. |
-| **CN-B (App & Origin)**: Public/private `Cache-Control` + mTLS + `2.0s` timeout + `CircuitBreaker` | **Completed & Verified** | Verified via unit/API tests AND live mTLS `https://127.0.0.1:5050` integration run (`9` RPC calls, all `200 OK`). |
-| **CN-B (Infra)**: Nginx config + Docker network isolation | **Prepared (Runtime Unverified Locally)** | [`deploy/nginx.conf`](file:///D:/UniRide_Project/deploy/nginx.conf) and [`docker-compose.yml`](file:///D:/UniRide_Project/docker-compose.yml) are written and aligned, **but Docker and Nginx are not installed on this Windows machine**, so container startup & live `X-Cache-Status: HIT` must be verified in a Docker environment. |
-| **CN-POLL**: Live fleet polling REST endpoint | **Completed & Verified** | `GET /api/v1/telemetry/live-fleet/` tested cleanly (`Cache-Control: no-store`). |
-| **CN-C**: Wireshark `.pcapng` capture & measured polling throughput report | **Not Yet Executed** | Wireshark protocol capture & measured frame latency/throughput tables must be recorded live against the running stack during demo prep. |
-
+| **CN-A**: JWT Auth, Refresh Blacklist, RBAC & Rate Limiting | Verified in [`core/tests.py`](file:///D:/UniRide_Project/backend_django/core/tests.py) & [`transit/test_workflows.py`](file:///D:/UniRide_Project/backend_django/transit/test_workflows.py) (`83` Django tests passing, including `test_expired_jwt_rejected`, `test_rate_limiting_blocks_excess_requests`). | **Implemented & Tested** |
+| **CN-B (App & mTLS)**: `Cache-Control` headers, `2.0s` timeout, `CircuitBreaker` & `:5050` mTLS | Origin headers verified in `transit/tests.py::test_edge_cache_control_headers`; outage fallback verified in `telemetry/tests.py`; live mTLS verified via `https://127.0.0.1:5050` (`scripts/verify_mtls.py` → trusted cert+key accepted, certless rejected, bad API key → `401`). | **Implemented & Tested Live** |
+| **CN-POLL**: Live fleet polling endpoint (`no-store`) | Verified in `transit/tests.py::test_live_fleet_polling_endpoint` (`Cache-Control: no-store`). | **Implemented & Tested** |
+| **CN (WebSockets)**: `JWTWebSocketMiddleware` & Consumers | Configured in `asgi.py`, `middleware.py`, `consumers.py`, `routing.py`. | **Implemented (Unit/E2E WS load test not yet executed)** |
+| **CN-B (Infra)**: Nginx reverse proxy caching & Docker Compose network isolation | [`deploy/nginx.conf`](file:///D:/UniRide_Project/deploy/nginx.conf) & [`docker-compose.yml`](file:///D:/UniRide_Project/docker-compose.yml) are configured and aligned, **but Docker Engine and Nginx are not installed on this Windows machine**. Runtime `X-Cache-Status: HIT` and TLS termination through Nginx were not executed locally. | **Configured / Runtime Unverified Locally** |
+| **CN-C**: Wireshark `.pcapng` packet capture & throughput measurement | No `.pcapng` capture or loopback packet benchmark has been executed yet. Capture requires running the stack under Nginx/Docker or local loopback during live demonstration. | **Not Yet Executed** |

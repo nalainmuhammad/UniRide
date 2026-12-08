@@ -16,7 +16,7 @@ are syntax-parsed; the TypeScript and C# builds verify those source sets.
 | .github/workflows/ci.yml | 1,985 | 814c5f50581f |
 | .gitignore | 2,660 | 2ab0bf214bda |
 | .vscode/settings.json | 44 | 9f46c0b92be7 |
-| README.md | 4,476 | 59dbf4ba3990 |
+| README.md | 4,929 | 1f9cb41e1eec |
 | backend_django/.dockerignore | 62 | 5c6b84ad4e84 |
 | backend_django/Dockerfile | 513 | 527cad2280f1 |
 | backend_django/core/__init__.py | 11 | 672abf66d4d3 |
@@ -102,31 +102,24 @@ are syntax-parsed; the TypeScript and C# builds verify those source sets.
 | data/synthetic/validation.json | 352 | 44f7c2b51312 |
 | deploy/nginx.conf | 5,123 | 3abeb051289d |
 | docker-compose.yml | 3,705 | 7aa52e992f23 |
-| docs/3rd_Sem_Project_Improvements.md | 69,452 | fddfe323469e |
-| docs/ARCHITECTURE.md | 4,586 | 8c23732a22ee |
-| docs/CN_Implementation_Guide.md | 9,987 | 9e72901c0fe8 |
-| docs/CODEBASE_AUDIT_REPORT.md | 9,291 | 21924cc0800e |
-| docs/CODEBASE_REFACTORING_CHANGELOG.md | 7,119 | c15b57f443fe |
-| docs/CODEBASE_REFACTORING_REPORT.md | 17,593 | f6e0dc43a20c |
-| docs/DEPLOYMENT.md | 6,634 | c2b31d381237 |
-| docs/DESIGN.md | 3,800 | b8f6950af187 |
-| docs/DSA_Implementation_Guide.md | 47,075 | 7bf72ea09fc3 |
-| docs/IDS_Implementation_Guide.md | 10,605 | c0ec4b00ae5b |
-| docs/IMPLEMENTATION_AUDIT.md | 5,420 | 618a87ba89b7 |
-| docs/MEMORY.md | 1,638 | b7901fc40e2d |
-| docs/PRD.md | 11,855 | b0fa82a013c5 |
+| docs/3rd_Sem_Project_Improvements.md | 69,516 | 74f115316e6a |
+| docs/ARCHITECTURE.md | 5,974 | ad5d14b67587 |
+| docs/CN_Implementation_Guide.md | 12,799 | 6f7a90a20e1c |
+| docs/CODEBASE_REFACTORING_CHANGELOG.md | 6,858 | 1e23e4857fb1 |
+| docs/DEPLOYMENT.md | 6,905 | 0dc7712d3d3d |
+| docs/DESIGN.md | 4,017 | f5bd88742167 |
+| docs/DSA_Implementation_Guide.md | 22,586 | 468046fb3b19 |
+| docs/IDS_Implementation_Guide.md | 14,479 | 5d1dcb997108 |
+| docs/PRD.md | 11,904 | 60db057fcd84 |
 | docs/RTM_REPORT.md | 4,713 | 8658673e0566 |
-| docs/RULES.md | 6,521 | 76b5c571f5d5 |
-| docs/SDD.md | 6,289 | 1a86d7b33365 |
-| docs/SE_Implementation_Guide.md | 9,506 | 448f4810d8dd |
-| docs/SRS.md | 10,665 | dba6dc1e4304 |
-| docs/TASKS.md | 1,308 | 9386de5e8812 |
-| docs/UET_Final_Independent_Audit_Report.md | 17,808 | fdc0d6b7b8d4 |
+| docs/SDD.md | 6,350 | 734c65693692 |
+| docs/SE_Implementation_Guide.md | 14,817 | 83f8d6b0339a |
+| docs/SRS.md | 10,726 | 46f2b17741b8 |
+| docs/SUBJECT_DOCUMENTATION_INDEX.md | 8,233 | 12f78f6d49bc |
+| docs/SUBJECT_DOCUMENTATION_UPDATE_REPORT.md | 16,144 | a955b12245e5 |
 | docs/UET_Lahore_Route_Schedule_Source.md | 20,811 | 164dc4530e77 |
 | docs/UET_Lahore_Stop_Coordinates_Review.md | 59,399 | 42e3df2e6dd1 |
-| docs/UET_Route_Data_Replacement_Report.md | 18,012 | 82c1d8ddc39a |
-| docs/USER_GUIDE.md | 3,709 | 27be490f1289 |
-| docs/redesign_plan.md | 14,958 | f73355fb2afd |
+| docs/USER_GUIDE.md | 3,911 | ca2cc4de33c9 |
 | dsa_service_csharp/.dockerignore | 40 | c9c520a61deb |
 | dsa_service_csharp/Algorithms/BKTree.cs | 3,672 | eabd7f4d2900 |
 | dsa_service_csharp/Algorithms/BloomFilter.cs | 5,106 | 1c4c4b796bf5 |
@@ -190,7 +183,7 @@ are syntax-parsed; the TypeScript and C# builds verify those source sets.
 | scripts/validate_dataset.py | 3,630 | 8eba96858530 |
 | scripts/verify_mtls.py | 1,844 | c3de49d61653 |
 
-178 project files indexed; 83 Python files parsed.
+171 project files indexed; 83 Python files parsed.
 
 ## Semester-two reference
 
