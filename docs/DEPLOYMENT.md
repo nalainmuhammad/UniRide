@@ -8,8 +8,8 @@ checked separately; see VERIFICATION.md.
 ## Architecture and prerequisites
 
 Use a Linux server with Docker Engine and Compose v2, a domain for HTTPS, and
-persistent storage. Compose runs Caddy, Next.js, Django/ASGI, a private C# service,
-PostgreSQL 16 and Redis. Only Caddy publishes host ports. Do not expose the
+persistent storage. Compose runs Nginx, Next.js, Django/ASGI, a private C# service,
+PostgreSQL 16 and Redis. Only Nginx publishes host ports. Do not expose the
 backend, database, Redis, or DSA ports to the internet. Start with 4 GB RAM for
 this research dataset and monitor actual memory use during model training.
 
@@ -29,10 +29,9 @@ existing files. `.env` and `.local` contain private material and must stay out o
 Git, public storage, and screenshots. Generate new secrets on the deployment host;
 do not reuse demonstration credentials. `.env.example` documents all variables.
 
-For a local Docker demonstration, keep `SITE_ADDRESS=http://localhost`,
-`HTTP_PORT=8080`, `SECURE_SSL_REDIRECT=False`, and allow
-`http://localhost:8080` in CORS_ALLOWED_ORIGINS. Open http://localhost:8080.
-This mode does not provide public HTTPS.
+For a local Docker demonstration, open http://localhost:8080 or https://localhost
+(self-signed certificate from `.local/certs/server.crt`). Keep `SECURE_SSL_REDIRECT=False`
+when testing HTTP locally, and allow `http://localhost:8080` in `CORS_ALLOWED_ORIGINS`.
 
 For a domain, set these values in `.env` (replace the example domain):
 
@@ -46,11 +45,12 @@ SECURE_SSL_REDIRECT=True
 ENABLE_SIMULATOR=False
 ```
 
-Point the domain's DNS to the server and allow inbound TCP 80/443. Caddy obtains
-public certificates automatically. Django runs with DEBUG=False in Compose and
-requires a strong SECRET_KEY, PostgreSQL, and Redis. Proxy forwarding is trusted
-only because the backend has no host-published port and is behind this gateway.
-CORS and CSRF must use the actual browser origin, without a trailing slash.
+Point the domain's DNS to the server, allow inbound TCP 80/443, and mount a CA-issued
+TLS certificate at `/etc/nginx/certs/server.crt` and `/etc/nginx/certs/server.key`.
+Django runs with DEBUG=False in Compose and requires a strong SECRET_KEY, PostgreSQL,
+and Redis. Proxy forwarding is trusted only because the backend has no host-published
+port and is behind Nginx (`deploy/nginx.conf`). Public route/stop GET endpoints are
+edge-cached in Nginx while private passenger records bypass cache.
 
 ## Private service certificates
 
@@ -139,5 +139,4 @@ If using separate frontend/backend hosts, Next.js needs API_PROXY_TARGET at buil
 time and NEXT_PUBLIC_WS_URL pointing to the public `wss://` backend. Django needs
 the exact frontend origin. The backend host must support long-lived ASGI/WebSocket
 connections; C# needs a private service endpoint and mounted certificates. This
-split-host option has not been tested. The supplied single-origin Compose setup
-is the documented deployment path.
+split-host option has not been tested. The supplied single-origin Compose setup is the documented deployment path.

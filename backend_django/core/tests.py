@@ -4,13 +4,15 @@ Validates User model, RBAC properties, serializers, JWT authentication,
 profile auto-creation, notifications, and incident alerts.
 """
 
+from datetime import timedelta
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient, APITestCase
 from rest_framework import status
+from rest_framework_simplejwt.tokens import AccessToken
 
 from .models import StudentProfile, DriverProfile, Notification, IncidentAlert
-from .serializers import RegisterSerializer, UserSerializer, NotificationSerializer
+from .rtm import requirement
 
 User = get_user_model()
 
@@ -96,6 +98,7 @@ class AuthAPITests(APITestCase):
     def setUp(self):
         self.client = APIClient()
 
+    @requirement("CORE-AUTH", "Student registration with unique roll number")
     def test_register_student(self):
         data = {
             "username": "new_student",
@@ -125,6 +128,7 @@ class AuthAPITests(APITestCase):
         response = self.client.post("/api/v1/auth/register/", data, format="json")
         self.assertNotEqual(response.status_code, status.HTTP_201_CREATED)
 
+    @requirement("CN-A", "JWT login and role-based authentication")
     def test_login_and_jwt_token(self):
         User.objects.create_user(
             username="jwt_test", password="TestPass@123", role=User.Role.STUDENT
@@ -137,10 +141,34 @@ class AuthAPITests(APITestCase):
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
 
+    @requirement("CN-A", "Expired JWT token is rejected")
+    def test_expired_jwt_rejected(self):
+        user = User.objects.create_user(username="expired_jwt_user", password="TestPass@123", role=User.Role.STUDENT)
+        token = AccessToken.for_user(user)
+        token.set_exp(lifetime=timedelta(seconds=-10))
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {str(token)}")
+        response = self.client.get("/api/v1/auth/profile/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    @requirement("CN-A", "Rate limiting throttles repeated anonymous requests")
+    def test_rate_limiting_blocks_excess_requests(self):
+        from unittest.mock import patch
+        from django.core.cache import cache
+        from rest_framework.throttling import AnonRateThrottle
+
+        cache.clear()
+        with patch.object(AnonRateThrottle, "THROTTLE_RATES", {"anon": "2/minute", "user": "300/minute"}):
+            self.assertNotEqual(self.client.get("/api/v1/transit/stops/").status_code, 429)
+            self.assertNotEqual(self.client.get("/api/v1/transit/stops/").status_code, 429)
+            third = self.client.get("/api/v1/transit/stops/")
+            self.assertEqual(third.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        cache.clear()
+
     def test_profile_requires_auth(self):
         response = self.client.get("/api/v1/auth/profile/")
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    @requirement("CORE-PROFILE", "Authenticated profile retrieval")
     def test_profile_authenticated(self):
         user = User.objects.create_user(
             username="profile_test", password="TestPass@123",
@@ -174,6 +202,29 @@ class NotificationTests(TestCase):
             is_emergency_broadcast=True
         )
         self.assertIn("🚨", str(notif))
+
+    def test_mark_all_notifications_read(self):
+        student = User.objects.create_user(
+            username="notif_student", password="TestPass@123", role=User.Role.STUDENT
+        )
+        other_role = Notification.objects.create(
+            title="Drivers only", message="Check brakes", target_role=Notification.TargetRole.DRIVER
+        )
+        visible_1 = Notification.objects.create(
+            title="Campus Alert 1", message="Morning schedule", target_role=Notification.TargetRole.ALL
+        )
+        visible_2 = Notification.objects.create(
+            title="Student Notice", message="Renew pass", target_role=Notification.TargetRole.STUDENT
+        )
+        client = APIClient()
+        client.force_authenticate(user=student)
+        response = client.post("/api/v1/auth/notifications/read-all/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(visible_1.read_by.filter(pk=student.pk).exists())
+        self.assertTrue(visible_2.read_by.filter(pk=student.pk).exists())
+        self.assertFalse(other_role.read_by.filter(pk=student.pk).exists())
+        repeat = client.post("/api/v1/auth/notifications/read-all/")
+        self.assertEqual(repeat.status_code, status.HTTP_200_OK)
 
 
 class IncidentAlertTests(TestCase):

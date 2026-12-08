@@ -18,7 +18,6 @@ urlpatterns = [
     path("api/v1/transit/", include("transit.urls")),
     path("api/v1/telemetry/", include("telemetry.urls")),
     path("api/v1/analytics/", include("ids_analytics.urls")),
-    path("api/v1/ids/", include("ids_analytics.urls")),
 
     # ─── OpenAPI / Swagger ───
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

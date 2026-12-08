@@ -1,23 +1,16 @@
 """
-UniRide CTMS v2.0 — Automated Requirements Traceability Matrix (RTM) Engine (SE Feature)
-Scans codebase via AST to discover `@requirement("REQ-ID")` decorators,
-generating a source traceability matrix between IEEE 830 SRS specs and code.
+UniRide — Automated Requirements Traceability Matrix (RTM) Engine (SE Feature)
+Scans codebase via AST to discover `@requirement("REQ-ID")` decorators across
+both production code and automated tests, generating a verified traceability matrix.
 """
 
 import ast
-import inspect
-import os
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Dict, List
 
 
 def requirement(req_id: str, description: str = ""):
-    """
-    Decorator tagging a class, method, or view to an IEEE 830 Software Requirement.
-    Example:
-        @requirement("FR-009", "Sub-millisecond attendance verification via Bloom Filter")
-        def verify_attendance(request): ...
-    """
+    """Decorator tagging a class, method, view, or test to a proposal requirement."""
     def decorator(obj: Any) -> Any:
         obj.__requirement_id__ = req_id
         obj.__requirement_desc__ = description
@@ -26,15 +19,16 @@ def requirement(req_id: str, description: str = ""):
 
 
 class TraceabilityScanner:
-    """AST-based scanner mapping source code files to functional requirements."""
+    """AST-based scanner mapping source code and test functions to proposal requirements."""
 
     def __init__(self, root_dir: str):
         self.root_dir = Path(root_dir)
         self.matrix: Dict[str, List[Dict[str, Any]]] = {}
 
     def scan(self) -> Dict[str, List[Dict[str, Any]]]:
-        for py_file in self.root_dir.rglob("*.py"):
-            if "migrations" in py_file.parts or "venv" in py_file.parts or ".git" in py_file.parts:
+        self.matrix = {}
+        for py_file in sorted(self.root_dir.rglob("*.py")):
+            if any(part in py_file.parts for part in ("migrations", "venv", ".venv", ".git", "__pycache__")):
                 continue
             self._scan_file(py_file)
         return self.matrix
@@ -46,18 +40,21 @@ class TraceabilityScanner:
         except Exception:
             return
 
+        rel = file_path.relative_to(self.root_dir).as_posix()
+        is_test_file = file_path.name == "tests.py" or file_path.name.startswith("test_")
+
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 for decorator in node.decorator_list:
                     req_id, desc = self._extract_req(decorator)
                     if req_id:
-                        if req_id not in self.matrix:
-                            self.matrix[req_id] = []
-                        self.matrix[req_id].append({
+                        is_test = is_test_file or node.name.startswith("test_")
+                        self.matrix.setdefault(req_id, []).append({
                             "symbol": node.name,
                             "line": node.lineno,
-                            "file": str(file_path.relative_to(self.root_dir)),
+                            "file": rel,
                             "description": desc,
+                            "kind": "test" if is_test else "code",
                         })
 
     def _extract_req(self, decorator_node: ast.AST) -> tuple[str | None, str]:
@@ -71,20 +68,27 @@ class TraceabilityScanner:
         return None, ""
 
     def generate_markdown_report(self) -> str:
-        """Render a Github-flavored Markdown table of the RTM."""
+        """Render a GitHub-flavored Markdown RTM linking each requirement to code and tests."""
         lines = [
             "# Automated Requirements Traceability Matrix (RTM)",
             "",
-            "| Requirement ID | Implemented Symbols | Source Files & Lines | Status |",
+            "Generated from `@requirement(...)` AST tags across `backend_django/`.",
+            "",
+            "| Requirement | Implementation Code | Automated Tests | Verification Status |",
             "|---|---|---|---|",
         ]
         for req_id in sorted(self.matrix.keys()):
             items = self.matrix[req_id]
-            symbols = "<br>".join([f"`{item['symbol']}`" for item in items])
-            locations = "<br>".join([f"`{item['file']}:{item['line']}`" for item in items])
-            lines.append(f"| **{req_id}** | {symbols} | {locations} | Source linked; tests required |")
+            code_items = [i for i in items if i["kind"] == "code"]
+            test_items = [i for i in items if i["kind"] == "test"]
+            desc = next((i["description"] for i in items if i["description"]), "")
+            req_cell = f"**{req_id}**<br>{desc}" if desc else f"**{req_id}**"
+            code_cell = "<br>".join(f"`{i['file']}:{i['line']}` (`{i['symbol']}`)" for i in code_items) or "—"
+            test_cell = "<br>".join(f"`{i['file']}:{i['line']}` (`{i['symbol']}`)" for i in test_items) or "—"
+            status = "Linked to code & tests" if (code_items and test_items) else "Code only (tests missing)" if code_items else "Tests only"
+            lines.append(f"| {req_cell} | {code_cell} | {test_cell} | {status} |")
 
         if not self.matrix:
-            lines.append("| *No decorated requirements found yet* | - | - | ⏳ Pending |")
+            lines.append("| *No decorated requirements found yet* | - | - | Pending |")
 
         return "\n".join(lines)

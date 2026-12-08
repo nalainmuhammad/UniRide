@@ -38,11 +38,12 @@ Local SQLite is for one-process demonstrations. Deployment uses PostgreSQL.
 - Role-scoped announcements, mark-read actions, incident reporting/resolution
   and student feedback.
 - CSV, XLSX and PDF summary exports for attendance, driver shifts and directories.
-- C# graph routing, AVL allocation, KD-tree nearest stops, prefix/fuzzy search,
-  priority heap, Bloom-filter laboratory and genetic stop-order candidates.
-- Random Forest demand forecasts, logistic transport-usage risk, DBSCAN
-  bottlenecks, VADER sentiment, LDA topics, SimPy scenarios and a clearly labeled
-  assumption-based causal scenario laboratory.
+- C# graph routing (Dijkstra vs A* across normal, busy, and closed-road cases),
+  K-D tree nearest stops (with linear-scan comparison), Trie prefix autocomplete
+  with BK-tree fuzzy spelling correction, and Bloom-filter pass pre-screening.
+- Random Forest demand forecasts with baseline comparison, logistic usage/no-show
+  risk, GPS cleaning + DBSCAN bottlenecks and trajectory anomalies, VADER sentiment
+  and keyword topic tagging.
 
 ## Dataset
 
@@ -81,9 +82,12 @@ boundary can be checked with `scripts/verify_mtls.py` when using the local launc
 - [Implementation audit and design decisions](docs/IMPLEMENTATION_AUDIT.md)
 - [Current architecture](docs/ARCHITECTURE.md)
 - [Requirement and legacy feature mapping](docs/RTM_REPORT.md)
+- [Software Engineering guide](docs/SE_Implementation_Guide.md)
+- [Information & Data Science guide](docs/IDS_Implementation_Guide.md)
+- [Data Structures & Algorithms guide](docs/DSA_Implementation_Guide.md)
+- [Computer Networks guide](docs/CN_Implementation_Guide.md)
 - [Deployment instructions](docs/DEPLOYMENT.md)
 - [User walkthrough](docs/USER_GUIDE.md)
-- [Verification evidence and limits](docs/VERIFICATION.md)
 - [Original semester-three proposal](docs/3rd_Sem_Project_Improvements.md)
 
 Deployment files are prepared; **nothing has been published**. Read the deployment

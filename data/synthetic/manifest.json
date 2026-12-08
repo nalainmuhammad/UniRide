@@ -1,6 +1,9 @@
 {
   "synthetic": true,
-  "generator_version": 1,
+  "generator_version": 2,
+  "uet_lahore_routes": 22,
+  "route_2a_excluded": true,
+  "gps_coordinates_approved": false,
   "seed": 42,
   "month": "2026-09",
   "timezone": "Asia/Karachi",
@@ -25,7 +28,7 @@
         "bus_pass_active",
         "is_synthetic"
       ],
-      "sha256": "edcd5ce3b5059c58b1ce4ffd1d7b9729e81312f6b9696224d51e555362169b4c"
+      "sha256": "e78e9a84949bee2f482a2c828925e3c6e5e34d2e91bca0034dbd410f4c979f6c"
     },
     "attendance.csv": {
       "rows": 132000,
@@ -43,7 +46,7 @@
         "verification_method",
         "is_synthetic"
       ],
-      "sha256": "359b60c9f80d6f8c4961ff2dc1326be02888d2cdb556d9cbec5f62aed41061a1"
+      "sha256": "c99f6d4c0554ccc97129f1827f97f53ddc2eac2fa466e97ac375b35fe6a09df8"
     },
     "service_calendar.csv": {
       "rows": 30,
@@ -54,43 +57,49 @@
         "is_exam_day",
         "is_synthetic"
       ],
-      "sha256": "9272068dfa3490de2c02a880f7ded12d386e099c019b2dd577d7eac0bd7909a1"
+      "sha256": "300f40b2b351eaf7390ce3bb6c9b8991090dfd66d1a3728f58053cdf76353724"
     },
     "routes.csv": {
-      "rows": 12,
+      "rows": 22,
       "columns": [
         "id",
         "code",
         "name",
         "origin",
         "destination",
+        "morning_total_duration_raw",
+        "afternoon_total_duration_raw",
         "total_distance_km",
         "estimated_duration_min"
       ],
-      "sha256": "8b89bcf891026306b9106f3cf1da165740b997bd0e79c84947f1c7e09e30bc35"
+      "sha256": "7b0a0c43ac9504bc6c4371a929d0a86cc6d24fca37c1a56d485626ca66d5c194"
     },
     "stops.csv": {
-      "rows": 49,
+      "rows": 229,
       "columns": [
         "id",
         "code",
         "name",
         "latitude",
         "longitude",
-        "address"
+        "address",
+        "is_blank_label"
       ],
-      "sha256": "92b55d78c05be7091534b42ee38d506516c35b4ccb6246b9605bcf8670271bf8"
+      "sha256": "cb2983d9b351a0b8994109316d01264097ba618e2799fc2f5eb8ef28de758043"
     },
     "route_stops.csv": {
-      "rows": 60,
+      "rows": 474,
       "columns": [
         "route_id",
         "stop_id",
+        "shift_direction",
         "sequence_order",
-        "distance_from_start_km",
-        "estimated_minutes_from_start"
+        "raw_stop_name",
+        "scheduled_time_raw",
+        "interval_raw",
+        "interval_minutes"
       ],
-      "sha256": "462d5ab41115d8f43373d25990edcc424b0186e230727a75b597509e7bcedcbc"
+      "sha256": "2fd1d7927a5d3f0a1216f50ac14969695a001f3d71853b6128c3dfb616c86c67"
     },
     "buses.csv": {
       "rows": 60,
@@ -102,7 +111,7 @@
         "model_name",
         "status"
       ],
-      "sha256": "09986cc9431ea3d025165f37e4cdd6ee7d79bd590e2659743af97ee359e03588"
+      "sha256": "a88d4187f7928df6f563e6959d74558cedb69539ad54ec9e9cab810da161c546"
     },
     "drivers.csv": {
       "rows": 60,
@@ -114,7 +123,7 @@
         "experience_years",
         "assigned_bus_id"
       ],
-      "sha256": "49601b6f62abf71242ce036c7f2ea42598b0ce2cbc1a7290f8c665660dde23ee"
+      "sha256": "eab1e030edc3ddafd0173aca1aa38bae724d773cdc30bad9151728e6a71720e5"
     },
     "schedules.csv": {
       "rows": 120,
@@ -124,11 +133,12 @@
         "route_id",
         "driver_id",
         "shift_type",
-        "departure_time",
-        "expected_arrival_time",
+        "departure_time_raw",
+        "expected_arrival_time_raw",
+        "total_duration_raw",
         "operating_days"
       ],
-      "sha256": "46c31168f3012ed1e63cddfc69fbb8207a5462ad971df5c6d1982c7da871e141"
+      "sha256": "348b03f757ea12a930c6e5809ce557175318dd958f280fa8992638f78673c75f"
     },
     "driver_attendance.csv": {
       "rows": 2640,
@@ -139,10 +149,10 @@
         "check_in_time",
         "check_out_time"
       ],
-      "sha256": "8e522cacea38a15fc0e27846aa56655f9480aad76ef038193aa134237761a8fa"
+      "sha256": "0373a411d4387cdc069e9d4692f81cfeefecf199acc93501793448dfdc92f1f8"
     },
     "gps_telemetry.csv": {
-      "rows": 31680,
+      "rows": 0,
       "columns": [
         "bus_id",
         "route_id",
@@ -152,7 +162,7 @@
         "recorded_at",
         "source"
       ],
-      "sha256": "2f20d651f9b4350563f655a66cf6a4fc93d0990a53b9e428d8aaf5e764baaffb"
+      "sha256": "49b2928991946061b8876426541bec3fe556ce1f513c7f2a90f12344dd963a3e"
     },
     "feedback.csv": {
       "rows": 900,
@@ -167,7 +177,7 @@
         "sentiment_label",
         "created_at"
       ],
-      "sha256": "39b4d31421613351e2d9ed837e52b56ffc276e2507f4ba3ddd187e611fcc67d3"
+      "sha256": "d6e69d85f20b12bc3148c0a3b69d60d7bbeda3fa97b66bb6ec17d79a2584e6f7"
     }
   },
   "expected_attendance_rows": 132000

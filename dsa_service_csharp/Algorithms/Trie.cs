@@ -45,7 +45,7 @@ public class Trie
 
         if (!node.IsEndOfWord) _wordCount++;
         node.IsEndOfWord = true;
-        node.FullWord = word.Trim(); // Preserve original casing
+        node.FullWord = word; // Preserve exact source characters without rewriting
         node.Frequency = frequency;
     }
 

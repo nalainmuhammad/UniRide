@@ -4,13 +4,16 @@
   "attendance": 132000,
   "calendar_days": 30,
   "operating_days": 22,
-  "routes": 12,
+  "routes": 22,
+  "stops": 229,
+  "route_stops": 474,
   "buses": 60,
   "drivers": 60,
+  "gps_telemetry_rows": 0,
   "statuses": {
-    "ABSENT": 33196,
-    "PRESENT": 82987,
-    "LATE": 15817
+    "ABSENT": 34370,
+    "PRESENT": 79714,
+    "LATE": 17916
   },
   "files_verified": 12
 }

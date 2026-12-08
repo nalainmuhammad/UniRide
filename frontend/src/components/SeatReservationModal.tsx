@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, Schedule, today } from "@/lib/api";
+import { api, formatScheduleTime, Schedule, today } from "@/lib/api";
 import { Dialog } from "./RecordManager";
 export default function SeatReservationModal({
   schedule,
@@ -55,7 +55,10 @@ export default function SeatReservationModal({
     <Dialog title="Choose your seat" onClose={onClose}>
       <p>
         {schedule.route_name} • {schedule.shift_type.toLowerCase()} •{" "}
-        {schedule.departure_time.slice(0, 5)}
+        {formatScheduleTime(
+          schedule.departure_time_raw,
+          schedule.departure_time,
+        )}
       </p>
       <label>
         Travel date

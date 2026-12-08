@@ -13,6 +13,7 @@ from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from .models import Notification, IncidentAlert
 from .permissions import IsAdmin, IsDriverOrAdmin
+from .rtm import requirement
 from .serializers import (CustomTokenObtainPairSerializer, RegisterSerializer, UserSerializer,
     StudentProfileSerializer, DriverProfileSerializer, NotificationSerializer, IncidentAlertSerializer, AdminUserSerializer)
 
@@ -27,10 +28,12 @@ def broadcast_notification(notification: Notification) -> None:
     })
 
 
+@requirement("CN-A", "JWT login and role-based authentication")
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
 
 
+@requirement("CORE-AUTH", "Student registration with unique roll number")
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
@@ -50,6 +53,7 @@ def logout_view(request):
     return Response({"detail": "Signed out."})
 
 
+@requirement("CORE-PROFILE", "Authenticated profile view and atomic updates")
 @api_view(["GET", "PATCH"])
 @transaction.atomic
 def profile_view(request):
@@ -70,7 +74,9 @@ def profile_view(request):
         data["student_profile"] = StudentProfileSerializer(user.student_profile).data
     if user.is_driver and hasattr(user, "driver_profile"):
         data["driver_profile"] = DriverProfileSerializer(user.driver_profile).data
-    return Response(data)
+    response = Response(data)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -165,7 +171,7 @@ def mark_all_notifications_read(request):
     queryset = Notification.objects.all()
     if not request.user.is_fleet_admin:
         queryset = queryset.filter(target_role__in=["ALL", request.user.role])
-    unread = queryset.exclude(read_by=request.user)
-    for notification in unread:
-        notification.read_by.add(request.user)
+    unread = list(queryset.exclude(read_by=request.user))
+    if unread:
+        request.user.read_notifications.add(*unread)
     return Response({"detail": "All visible announcements marked as read."})

@@ -1,43 +1,22 @@
-# Requirement and legacy feature traceability
+# Automated Requirements Traceability Matrix (RTM)
 
-Verified behaviour is supported by executed tests, not by finding a decorator or
-class name. The original documents reuse FR identifiers for different meanings;
-this mapping uses concrete workflows to avoid false one-to-one ID claims.
-The AST utility in core/rtm.py reports source links only and explicitly requires tests.
+Generated from `@requirement(...)` AST tags across `backend_django/`.
 
-| Semester-two / semester-three workflow | Current implementation | Verification |
-|---|---|---|
-| Account registration, sign-in, role routing | core serializers/views, API client, login/signup | core tests; API three-role smoke; browser admin sign-in |
-| Student/driver/fleet CRUD and assignment | UserViewSet, profile serializers, ArchiveViewSet, RecordManager | workflow role/assignment/profile tests |
-| Route/stop order and morning/evening schedules | RouteStop, Schedule, resource forms | serializer conflict checks; API/workspace inspection |
-| Student attendance and QR boarding | boarding service, StudentPassModal, DriverScannerModal | invalid/expired/replayed/wrong-driver/capacity regression tests |
-| Driver attendance and trip completion | DriverAttendance, driver_shift | shift and bulk/manual regression tests |
-| Bulk student attendance / absent and late | attendance_admin, manual_attendance, BulkAttendanceModal | atomic bulk correction and capacity tests |
-| Student bus pass | signed trip/date QR and print view | pass issue/verify tests; expiry preserved when printed |
-| Seat reservations and cancellation | reservations service, seat grid | uniqueness, capacity, cancellation, waitlist, walk-in tests |
-| Priority waiting list | trip/date waitlist, priority ordering | cancellation/promotion test; C# heap tests |
-| Announcements and read status | Notification, scoped APIs, read-all | role scoping and read-receipt tests |
-| Feedback and ratings | Feedback, VADER, LDA | sentiment tests; real API records |
-| Emergency/incident reporting | IncidentAlert, driver ownership/admin resolve | authorization regression tests |
-| Tracking and map | authenticated ASGI consumers, telemetry service, Leaflet | HTTP scope tests; observed live connection; synthetic GPS data |
-| Exports | reports.py, CSV/XLSX/PDF | content/signature/permissions tests |
-| Route optimization and nearest stops | C# graph and K-D tree, Python fallback | .NET tests; fallback tests; running C# API smoke |
-| Fleet allocation and autocomplete | AVL snapshot allocation, Trie | .NET tests and bounded API contracts |
-| Forecasting and usage risk | attendance_predictor | IDS tests; chronological validation metrics from full cohort |
-| GPS bottlenecks and anomalous movement | trajectory_analyzer | sparse-data tests; DBSCAN on recorded dataset |
-| Digital twin and causal scenario | SimPy service, assumption-labelled causal model | conservation/range tests; running scenario API smoke |
-| Secure private service boundary | client/server certificates and internal key | live trusted/no-certificate/wrong-key checks |
-| Network protocol teaching | protocol_dissector and admin panel | binary length/opcode/control-frame regression tests |
-| Home, schedule info, help/privacy | Next.js public pages | TypeScript/build and browser review |
-| One-month research dataset | seed_demo, manifest, validator | 3,000 students; 132,000 attendance rows; 12 files/hash/relationship checks |
-| Deployment | Dockerfiles, Compose, Caddy, CI, setup scripts | local launcher and component builds; container execution pending |
-
-The original ASP.NET controllers and views are retained in the reference folder.
-Existing records in the current development database are preserved; the synthetic
-cohort is exported separately. The changes do not constitute an automatic import
-of every record from the old SQL Server database.
-
-The proposal's advanced variants and unverified performance targets are recorded
-in IMPLEMENTATION_AUDIT.md. Physical camera, GPS permission prompts, real RFID,
-public TLS issuance, PostgreSQL concurrency under load and the hosted end-to-end
-path have not been verified on this machine.
+| Requirement | Implementation Code | Automated Tests | Verification Status |
+|---|---|---|---|
+| **CN-A**<br>JWT login and role-based authentication | `core/views.py:32` (`CustomTokenObtainPairView`) | `core/tests.py:132` (`test_login_and_jwt_token`)<br>`core/tests.py:145` (`test_expired_jwt_rejected`)<br>`core/tests.py:154` (`test_rate_limiting_blocks_excess_requests`)<br>`transit/test_workflows.py:82` (`test_student_cannot_write_fleet_or_read_directory_or_analytics`) | Linked to code & tests |
+| **CN-B**<br>Public routes/stops allow edge caching while private records disable caching | `transit/views.py:26` (`PublicEdgeCacheMixin`)<br>`transit/views.py:39` (`PrivateNoCacheMixin`) | `transit/tests.py:263` (`test_edge_cache_control_headers`) | Linked to code & tests |
+| **CN-POLL**<br>Public live fleet location polling without caching stale private records | `telemetry/views.py:12` (`live_fleet_telemetry_view`) | `transit/tests.py:276` (`test_live_fleet_polling_endpoint`) | Linked to code & tests |
+| **CORE-AUTH**<br>Student registration with unique roll number | `core/views.py:37` (`RegisterView`) | `core/tests.py:102` (`test_register_student`) | Linked to code & tests |
+| **CORE-BOARD**<br>QR pass scan records attendance and blocks replay | `transit/views.py:242` (`verify_and_checkin_attendance`) | `transit/test_workflows.py:134` (`test_scan_records_student_and_blocks_replay`) | Linked to code & tests |
+| **CORE-PASS**<br>Forged, expired, wrong-trip, and wrong-driver scans are rejected | `transit/views.py:214` (`boarding_pass`) | `transit/test_workflows.py:165` (`test_forged_expired_wrong_trip_and_wrong_driver_rejected`) | Linked to code & tests |
+| **CORE-PROFILE**<br>Authenticated profile retrieval | `core/views.py:59` (`profile_view`) | `core/tests.py:172` (`test_profile_authenticated`) | Linked to code & tests |
+| **CORE-RESERVE**<br>Cancelling a reservation promotes eligible waitlisted student | `transit/views.py:313` (`reserve_seat`) | `transit/test_workflows.py:103` (`test_cancel_promotes_waitlist_and_releases_unique_seat`) | Linked to code & tests |
+| **DSA-A**<br>Route optimization compares Dijkstra and A* across normal, busy, and closed-road scenarios | `transit/views.py:365` (`optimize_route_graph`) | `transit/tests.py:235` (`test_optimize_route_scenarios_and_comparison`) | Linked to code & tests |
+| **DSA-B**<br>Nearest-stop matching endpoint returns ordered stops | `transit/views.py:326` (`nearest_stops_kdtree`) | `transit/tests.py:223` (`test_nearest_stops_endpoint`) | Linked to code & tests |
+| **DSA-C**<br>Stop autocomplete endpoint suggests matching stop names | `transit/views.py:354` (`autocomplete_stops_trie`) | `transit/tests.py:229` (`test_autocomplete_stops_endpoint`) | Linked to code & tests |
+| **DSA-D**<br>Bloom filter precheck flags issued vs unknown pass tokens | `transit/views.py:228` (`pass_precheck`) | `transit/test_workflows.py:144` (`test_bloom_precheck_distinguishes_issued_and_unknown_tokens`) | Linked to code & tests |
+| **IDS-A**<br>Demand forecasting explicitly reports insufficient data when empty | `ids_analytics/views.py:22` (`demand_forecast_view`)<br>`ids_analytics/views.py:39` (`student_risk_view`) | `ids_analytics/tests.py:20` (`test_empty_training_data_is_explicit`)<br>`ids_analytics/tests.py:26` (`test_empty_risk_data_is_explicit`) | Linked to code & tests |
+| **IDS-B**<br>GPS cleaning removes invalid coordinates, duplicates, and teleport jumps | `ids_analytics/views.py:46` (`bottlenecks_view`) | `ids_analytics/tests.py:35` (`test_clean_trajectory_drops_invalid_duplicates_and_jumps`)<br>`ids_analytics/tests.py:51` (`test_bottleneck_fallback_sparse_data`)<br>`ids_analytics/tests.py:57` (`test_bottleneck_with_sufficient_data`)<br>`ids_analytics/tests.py:67` (`test_speeding_anomaly_detection`) | Linked to code & tests |
+| **IDS-C**<br>VADER classifies positive feedback accurately | `ids_analytics/views.py:94` (`sentiment_analysis_view`)<br>`transit/views.py:162` (`perform_create`) | `ids_analytics/tests.py:99` (`test_positive_feedback`)<br>`ids_analytics/tests.py:105` (`test_negative_feedback`)<br>`ids_analytics/tests.py:116` (`test_topic_detection_driving`) | Linked to code & tests |
+| **SE-REC**<br>Health check reports 503 when database or cache is unavailable | `core/health.py:8` (`health`) | `telemetry/tests.py:12` (`test_circuit_breaker_open_half_open_closed`)<br>`telemetry/tests.py:26` (`test_dsa_service_outage_falls_back_gracefully`)<br>`telemetry/tests.py:55` (`test_health_endpoint_healthy_and_db_failure`) | Linked to code & tests |

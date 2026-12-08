@@ -116,18 +116,9 @@ h3 {
   font-size: inherit;
 }
 .public-header .brand {
-  font-size: 0;
-}
-.public-header .brand-symbol + .brand-divider {
-  margin-left: 0;
-}
-.public-header .brand {
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.6px;
-}
-.public-header .brand-divider {
-  display: none;
 }
 .public-header nav {
   gap: 27px;

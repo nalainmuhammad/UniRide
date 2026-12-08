@@ -6,8 +6,9 @@ from .models import Bus, Route, Stop, RouteStop, Schedule, Attendance, Booking, 
 
 
 class StopSerializer(serializers.ModelSerializer):
-    latitude = serializers.FloatField(min_value=-90, max_value=90)
-    longitude = serializers.FloatField(min_value=-180, max_value=180)
+    name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    latitude = serializers.FloatField(min_value=-90, max_value=90, required=False, allow_null=True)
+    longitude = serializers.FloatField(min_value=-180, max_value=180, required=False, allow_null=True)
 
     class Meta:
         model = Stop
@@ -19,21 +20,27 @@ class RouteStopSerializer(serializers.ModelSerializer):
     stop_id = serializers.PrimaryKeyRelatedField(queryset=Stop.objects.all(), source="stop")
     class Meta:
         model = RouteStop
-        fields = ["id", "route", "stop", "stop_id", "sequence_order", "distance_from_start_km", "estimated_minutes_from_start"]
+        fields = [
+            "id", "route", "stop", "stop_id", "shift_direction", "sequence_order",
+            "raw_stop_name", "scheduled_time_raw", "scheduled_time",
+            "interval_raw", "interval_minutes",
+            "distance_from_start_km", "estimated_minutes_from_start",
+        ]
         validators = []
 
     def validate(self, attrs: dict) -> dict:
         route = attrs.get("route", getattr(self.instance, "route", None))
+        shift_direction = attrs.get("shift_direction", getattr(self.instance, "shift_direction", "MORNING"))
         sequence = attrs.get("sequence_order", getattr(self.instance, "sequence_order", None))
-        stop = attrs.get("stop", getattr(self.instance, "stop", None))
-        if RouteStop.objects.filter(route=route).filter(Q(sequence_order=sequence) | Q(stop=stop)).exclude(pk=getattr(self.instance, "pk", None)).exists():
-            raise serializers.ValidationError("This route already contains that stop or sequence number.")
+        if RouteStop.objects.filter(route=route, shift_direction=shift_direction, sequence_order=sequence).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError("This route and shift already contain that sequence number.")
         return attrs
 
 
 class RouteSerializer(serializers.ModelSerializer):
     route_stops = RouteStopSerializer(many=True, read_only=True)
-    total_distance_km = serializers.FloatField(min_value=0, required=False)
+    total_distance_km = serializers.FloatField(min_value=0, required=False, allow_null=True)
+    estimated_duration_min = serializers.IntegerField(min_value=0, required=False, allow_null=True)
     class Meta:
         model = Route
         fields = "__all__"
@@ -73,6 +80,8 @@ class ScheduleSerializer(serializers.ModelSerializer):
     route_name = serializers.CharField(source="route.name", read_only=True)
     route_code = serializers.CharField(source="route.code", read_only=True)
     driver_name = serializers.CharField(source="driver.get_full_name", read_only=True)
+    departure_time = serializers.TimeField(required=False, allow_null=True)
+    expected_arrival_time = serializers.TimeField(required=False, allow_null=True)
     class Meta:
         model = Schedule
         fields = "__all__"
@@ -141,6 +150,7 @@ class QRScanRequestSerializer(serializers.Serializer):
     qr_token = serializers.CharField(max_length=2048)
     schedule_id = serializers.IntegerField(min_value=1)
     stop_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    synced_from_offline = serializers.BooleanField(default=False)
 
 
 class SeatReservationRequestSerializer(serializers.Serializer):
@@ -159,4 +169,8 @@ class TelemetrySerializer(serializers.Serializer):
 class RouteOptimizeRequestSerializer(serializers.Serializer):
     start_stop_id = serializers.IntegerField(min_value=1)
     goal_stop_id = serializers.IntegerField(min_value=1)
+    scenario = serializers.ChoiceField(choices=["normal", "busy", "closed_road"], default="normal")
+    shift = serializers.ChoiceField(choices=["MORNING", "AFTERNOON", "BOTH"], default="BOTH")
+    closed_stop_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
 

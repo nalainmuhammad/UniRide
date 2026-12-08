@@ -33,9 +33,9 @@ public class BloomFilter
     public BloomFilter(int expectedElements = 5000, double falsePositiveRate = 0.01)
     {
         // Optimal bit array size: m = -(n * ln(p)) / (ln(2))^2
-        _bitSize = (int)(-(expectedElements * Math.Log(falsePositiveRate)) / Math.Pow(Math.Log(2), 2));
+        _bitSize = Math.Max(8, (int)Math.Ceiling(-(expectedElements * Math.Log(falsePositiveRate)) / Math.Pow(Math.Log(2), 2)));
         // Optimal hash count: k = (m / n) * ln(2)
-        _hashCount = Math.Max(1, (int)((_bitSize / (double)expectedElements) * Math.Log(2)));
+        _hashCount = Math.Max(1, (int)Math.Round((_bitSize / (double)expectedElements) * Math.Log(2)));
         _bitArray = new byte[(_bitSize + 7) / 8];
     }
 
@@ -74,6 +74,33 @@ public class BloomFilter
     }
 
     /// <summary>
+    /// Theoretical false-positive probability given bit array size m, hash count k, and inserted count n:
+    /// p ≈ (1 - e^(-k * n / m))^k
+    /// </summary>
+    public double TheoreticalFalsePositiveRate()
+    {
+        if (_bitSize <= 0 || _insertedCount == 0) return 0.0;
+        var exponent = -(_hashCount * (double)_insertedCount) / _bitSize;
+        return Math.Pow(1.0 - Math.Exp(exponent), _hashCount);
+    }
+
+    /// <summary>
+    /// Measure empirical false-positive rate over a stream of known non-member tokens.
+    /// </summary>
+    public (int FalsePositives, int TotalProbes, double EmpiricalRate) MeasureFalsePositiveRate(IEnumerable<string> nonMemberProbes)
+    {
+        int total = 0;
+        int positives = 0;
+        foreach (var probe in nonMemberProbes)
+        {
+            total++;
+            if (MightContain(probe)) positives++;
+        }
+        double rate = total > 0 ? (double)positives / total : 0.0;
+        return (positives, total, rate);
+    }
+
+    /// <summary>
     /// Generate k independent hash values using double hashing:
     /// h_i(x) = h1(x) + i * h2(x)
     /// where h1 = FNV-1a and h2 = DJB2 variant.
@@ -89,7 +116,7 @@ public class BloomFilter
         }
     }
 
-    /// <summary>FNV-1a hash function — excellent avalanche properties.</summary>
+    /// <summary>FNV-1a hash function with Murmur3 finalizer avalanche.</summary>
     private static uint FNV1aHash(string str)
     {
         uint hash = 2166136261;
@@ -98,10 +125,10 @@ public class BloomFilter
             hash ^= c;
             hash *= 16777619;
         }
-        return hash;
+        return Avalanche(hash);
     }
 
-    /// <summary>DJB2 hash function variant — independent from FNV-1a for double hashing.</summary>
+    /// <summary>DJB2 hash variant with finalizer avalanche — independent from FNV-1a.</summary>
     private static uint DJB2Hash(string str)
     {
         uint hash = 5381;
@@ -109,6 +136,16 @@ public class BloomFilter
         {
             hash = ((hash << 5) + hash) ^ c;
         }
-        return hash;
+        return Avalanche(hash ^ 0x9e3779b9u);
+    }
+
+    private static uint Avalanche(uint h)
+    {
+        h ^= h >> 16;
+        h *= 0x85ebca6bu;
+        h ^= h >> 13;
+        h *= 0xc2b2ae35u;
+        h ^= h >> 16;
+        return h;
     }
 }

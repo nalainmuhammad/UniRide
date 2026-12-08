@@ -1,5 +1,5 @@
 """Read-only running-stack and synthetic export verification (no credentials printed)."""
-import csv, hashlib, json, os, sys, urllib.request, urllib.error
+import json, os, urllib.request, urllib.parse
 from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 credentials = json.loads((root/".local/demo-credentials.json").read_text())
@@ -25,9 +25,12 @@ for role in ("admin","driver","student"):
         results["forecast"]=request(f"/analytics/demand-forecast/?route_id={route_id}",token)
         results["usage"]=request("/analytics/student-risks/",token)["model_metadata"]
         results["bottlenecks"]=request(f"/analytics/bottlenecks/?route_id={route_id}",token)
-        results["twin"]=request("/analytics/digital-twin/simulate/",token,{"num_buses":12,"arrival_rate":450,"traffic_factor":1,"rain":False})
         stops=request("/transit/stops/?page_size=200",token)["results"]
-        results["nearest"]=request(f"/transit/nearest-stops/?lat={stops[0]['latitude']}&lng={stops[0]['longitude']}",token)
+        sample_lat=stops[0]["latitude"] if stops and stops[0].get("latitude") is not None else 31.57993
+        sample_lng=stops[0]["longitude"] if stops and stops[0].get("longitude") is not None else 74.35610
+        results["nearest"]=request(f"/transit/nearest-stops/?lat={sample_lat}&lng={sample_lng}",token)
+        sample_name=next((s["name"] for s in stops if s.get("name")), "UET")
+        results["autocomplete"]=request(f"/transit/autocomplete-stops/?q={urllib.parse.quote(sample_name[:4])}",token)
         assert not results["nearest"]["fallbackUsed"],"C# integration fell back"
         assert results["forecast"]["status"]=="TRAINED"
         results["student_count"]=students["count"]

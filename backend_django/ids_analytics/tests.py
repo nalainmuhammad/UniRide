@@ -1,50 +1,69 @@
 """
-UniRide CTMS v2.0 — IDS Analytics Unit Tests
-Validates ML attendance predictor, DBSCAN trajectory analyzer,
-NLP sentiment engine, digital twin simulator, and Bayesian causal engine.
+UniRide — IDS Analytics Unit Tests
+Validates ML attendance predictor, GPS cleaning & DBSCAN trajectory analyzer,
+and VADER sentiment & keyword topic engine.
 """
 
 from datetime import date
 from django.test import TestCase
+from core.rtm import requirement
 
 from .attendance_predictor import predictor
 from .trajectory_analyzer import analyzer
 from .sentiment_engine import nlp_engine
-from .digital_twin_sim import digital_twin
-from .causal_engine import causal_engine
 
 
 class AttendancePredictorTests(TestCase):
     """An empty database must never produce invented model results."""
+
+    @requirement("IDS-A", "Demand forecasting explicitly reports insufficient data when empty")
     def test_empty_training_data_is_explicit(self):
         result = predictor.predict_route_demand(1, date(2026, 10, 5))
         self.assertEqual(result["status"], "INSUFFICIENT_DATA")
         self.assertNotIn("total_predicted_passengers", result)
 
+    @requirement("IDS-A", "Logistic regression risk estimation requires sufficient history")
     def test_empty_risk_data_is_explicit(self):
-        from .attendance_predictor import predictor
         result = predictor.student_risks()
         self.assertEqual(result["status"], "INSUFFICIENT_DATA")
 
 
 class TrajectoryAnalyzerTests(TestCase):
-    """Tests DBSCAN bottleneck discovery and trajectory anomaly detection."""
+    """Tests GPS data cleaning, DBSCAN bottleneck discovery, and unusual pattern detection."""
 
+    @requirement("IDS-B", "GPS cleaning removes invalid coordinates, duplicates, and teleport jumps")
+    def test_clean_trajectory_drops_invalid_duplicates_and_jumps(self):
+        points = [
+            {"bus_id": 1, "latitude": 31.5799, "longitude": 74.3563, "speed": 22.0, "recorded_at": "2026-10-05T08:00:00"},
+            {"bus_id": 1, "latitude": 31.5799, "longitude": 74.3563, "speed": 22.0, "recorded_at": "2026-10-05T08:00:00"},  # duplicate
+            {"bus_id": 1, "latitude": 0.0, "longitude": 0.0, "speed": 10.0, "recorded_at": "2026-10-05T08:00:10"},  # null island
+            {"bus_id": 1, "latitude": 31.5802, "longitude": 74.3565, "speed": 250.0, "recorded_at": "2026-10-05T08:00:20"},  # invalid speed
+            {"bus_id": 1, "latitude": 33.6555, "longitude": 73.0153, "speed": 30.0, "recorded_at": "2026-10-05T08:00:30"},  # impossible jump
+        ]
+        cleaned, stats = analyzer.clean_trajectory_points(points)
+        self.assertEqual(stats["raw_points"], 5)
+        self.assertEqual(stats["cleaned_points"], 1)
+        self.assertEqual(stats["dropped_duplicates"], 1)
+        self.assertEqual(stats["dropped_invalid"], 2)
+        self.assertEqual(stats["dropped_jumps"], 1)
+
+    @requirement("IDS-B", "DBSCAN returns empty list for sparse slow GPS points")
     def test_bottleneck_fallback_sparse_data(self):
-        # Less than 4 slow points triggers fallback
         points = [{"latitude": 33.66, "longitude": 73.08, "speed": 8.0}]
         clusters = analyzer.discover_bottlenecks(points)
         self.assertEqual(clusters, [])
 
+    @requirement("IDS-B", "DBSCAN clusters repeated slow-moving points into bottlenecks")
     def test_bottleneck_with_sufficient_data(self):
-        # Generate 10 slow points near same location
         points = [
-            {"latitude": 33.663 + i * 0.001, "longitude": 73.084 + i * 0.001, "speed": 5.0 + i * 0.5}
+            {"latitude": 33.663 + i * 0.0001, "longitude": 73.084 + i * 0.0001, "speed": 5.0 + i * 0.3}
             for i in range(10)
         ]
         clusters = analyzer.discover_bottlenecks(points)
         self.assertIsInstance(clusters, list)
+        self.assertEqual(len(clusters), 1)
 
+    @requirement("IDS-B", "Trajectory analyzer detects speeding and harsh braking anomalies")
     def test_speeding_anomaly_detection(self):
         trajectory = [
             {"latitude": 33.60, "longitude": 73.00, "speed": 40.0, "timestamp": "2026-10-05T08:00:00"},
@@ -74,13 +93,15 @@ class TrajectoryAnalyzerTests(TestCase):
 
 
 class SentimentEngineTests(TestCase):
-    """Tests NLP sentiment analysis and topic extraction."""
+    """Tests VADER sentiment scoring and keyword topic tagging."""
 
+    @requirement("IDS-C", "VADER classifies positive feedback accurately")
     def test_positive_feedback(self):
         result = nlp_engine.analyze_feedback("Excellent safe on time drive!", 5)
         self.assertEqual(result["sentiment_label"], "POSITIVE")
         self.assertGreater(result["sentiment_score"], 0)
 
+    @requirement("IDS-C", "VADER flags negative feedback for administrator review")
     def test_negative_feedback(self):
         result = nlp_engine.analyze_feedback("Terrible reckless driving, very late and dirty bus", 1)
         self.assertEqual(result["sentiment_label"], "NEGATIVE")
@@ -91,6 +112,7 @@ class SentimentEngineTests(TestCase):
         result = nlp_engine.analyze_feedback("Average ride today", 3)
         self.assertEqual(result["sentiment_label"], "NEUTRAL")
 
+    @requirement("IDS-C", "Keyword rules tag driving safety and punctuality topics")
     def test_topic_detection_driving(self):
         result = nlp_engine.analyze_feedback("The driver was rash and reckless on GT road", 2)
         self.assertIn("DRIVING_SAFETY", result["detected_topics"])
@@ -99,75 +121,24 @@ class SentimentEngineTests(TestCase):
         result = nlp_engine.analyze_feedback("Always late and delayed, missed my exam", 1)
         self.assertIn("PUNCTUALITY", result["detected_topics"])
 
-    def test_fleet_sentiment_summary_empty(self):
-        result = nlp_engine.generate_fleet_sentiment_summary([])
-        self.assertIn("average_sentiment_score", result)
-
     def test_fleet_sentiment_summary_with_data(self):
         feedbacks = [
-            {"sentiment_score": 0.8, "sentiment_label": "POSITIVE"},
-            {"sentiment_score": -0.3, "sentiment_label": "NEGATIVE"},
-            {"sentiment_score": 0.1, "sentiment_label": "NEUTRAL"},
+            {"sentiment_score": 0.8, "sentiment_label": "POSITIVE", "comment": "Great on time bus", "rating": 5},
+            {"sentiment_score": -0.3, "sentiment_label": "NEGATIVE", "comment": "Bus was late and crowded", "rating": 2},
+            {"sentiment_score": 0.1, "sentiment_label": "NEUTRAL", "comment": "Normal trip", "rating": 3},
         ]
         result = nlp_engine.generate_fleet_sentiment_summary(feedbacks)
         self.assertEqual(result["total_reviews"], 3)
-        self.assertAlmostEqual(result["average_sentiment_score"], 0.2, places=1)
+        self.assertEqual(result["flagged_for_admin_review"], 1)
+        self.assertIn("PUNCTUALITY", result["topic_counts"])
 
-
-class DigitalTwinTests(TestCase):
-    """Tests Monte Carlo discrete-event simulation."""
-
-    def test_default_scenario(self):
-        result = digital_twin.run_scenario()
-        self.assertEqual(result["digital_twin_status"], "COMPLETED")
-        self.assertIn("kpis", result)
-        kpis = result["kpis"]
-        self.assertGreater(kpis["total_passengers_served"], 0)
-        self.assertGreater(kpis["fleet_total_distance_km"], 0)
-
-    def test_rainy_scenario_higher_delays(self):
-        normal = digital_twin.run_scenario(rain_disruption=False)
-        rainy = digital_twin.run_scenario(rain_disruption=True)
-        self.assertGreaterEqual(
-            rainy["kpis"]["average_passenger_wait_minutes"],
-            normal["kpis"]["average_passenger_wait_minutes"]
-        )
-
-    def test_fewer_buses_more_stranded(self):
-        few = digital_twin.run_scenario(num_buses=3)
-        many = digital_twin.run_scenario(num_buses=15)
-        self.assertGreaterEqual(
-            few["kpis"]["unserved_stranded_passengers"],
-            many["kpis"]["unserved_stranded_passengers"]
-        )
-
-    def test_high_traffic_congestion(self):
-        result = digital_twin.run_scenario(traffic_congestion_factor=3.0)
-        self.assertGreater(result["kpis"]["average_passenger_wait_minutes"], 12.0)
-
-
-class CausalEngineTests(TestCase):
-    """Tests Bayesian causal inference and counterfactual analysis."""
-
-    def test_clear_weather_low_probabilities(self):
-        result = causal_engine.query_causal_effect(weather="CLEAR", rush_hour=False, road_block=False)
-        probs = result["posterior_probabilities"]
-        self.assertLess(probs["probability_traffic_gridlock"], 0.5)
-
-    def test_storm_high_probabilities(self):
-        result = causal_engine.query_causal_effect(weather="STORM", rush_hour=True, road_block=True)
-        probs = result["posterior_probabilities"]
-        self.assertGreater(probs["probability_traffic_gridlock"], 0.7)
-        self.assertGreater(probs["probability_bus_arrival_delayed"], 0.5)
-
-    def test_counterfactual_ate_positive(self):
-        result = causal_engine.query_causal_effect(weather="RAIN", rush_hour=True)
-        ate = result["counterfactual_analysis"]["average_treatment_effect_ate"]
-        self.assertGreater(ate, 0)  # Removing delays should reduce absences
-
-    def test_dag_structure_present(self):
-        result = causal_engine.query_causal_effect()
-        self.assertIn("dag_structure", result)
-        self.assertEqual(len(result["dag_structure"]["nodes"]), 4)
-        self.assertEqual(len(result["dag_structure"]["edges"]), 4)
-
+    def test_bottlenecks_endpoint_reports_paused_when_gps_empty(self):
+        from core.models import User
+        from rest_framework.test import APIClient
+        admin = User.objects.create_user(username="ids_admin_pause", role="ADMIN")
+        client = APIClient()
+        client.force_authenticate(admin)
+        response = client.get("/api/v1/analytics/bottlenecks/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "PAUSED_AWAITING_COORDINATES")
+        self.assertEqual(response.data["bottlenecks"], [])

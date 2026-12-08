@@ -11,7 +11,6 @@ drf-spectacular==0.28.0
 
 # ─── Authentication (JWT) ───
 djangorestframework-simplejwt==5.4.0
-PyJWT==2.10.1
 
 # ─── Database ───
 psycopg[binary]==3.2.4
@@ -20,21 +19,16 @@ dj-database-url==2.3.0
 # ─── Real-Time (ASGI / WebSockets) ───
 channels==4.2.0
 channels-redis==4.2.1
-daphne==4.1.2
 
 # ─── HTTP Client (for C# DSA microservice) ───
 httpx==0.28.1
-pybreaker==1.2.0
 
 # ─── Data Science & ML (IDS) ───
 pandas==2.2.3
 numpy==2.2.1
 scikit-learn==1.6.1
-simpy==4.1.1
-networkx==3.4.2
 
 # ─── Utilities ───
-python-dateutil==2.9.0.post0
 Pillow==11.1.0
 qrcode==8.0
 
@@ -45,4 +39,3 @@ openpyxl==3.1.5
 
 vaderSentiment==3.3.2
 cryptography==50.0.2
-

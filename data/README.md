@@ -1,63 +1,49 @@
-# Synthetic campus transport dataset
+# Synthetic UET Lahore campus transport dataset
 
-All generated identities are fictional. Emails use example.test, telephone
-numbers use a deliberately invalid +000 prefix, and license/RFID identifiers are
-clearly synthetic. No real student data was imported.
+All generated identities are fictional. Emails use `example.test`, telephone
+numbers use a deliberately invalid `+000` prefix, and license/RFID/plate identifiers
+(`SYN-LHR-*`) are clearly synthetic. No real student data was imported.
+
+All **routes, stop names, sequences, timings, intervals, and totals** come verbatim from
+[`docs/UET_Lahore_Route_Schedule_Source.md`](../docs/UET_Lahore_Route_Schedule_Source.md)
+covering **Route-1 through Route-22 (excluding Route-2A)**.
 
 ## Scope
 
 - September 2026: 30 calendar dates, 22 operating weekdays.
-- 3,000 students, 60 buses with 50 seats, 60 drivers, 12 routes, 49 stops.
-- 120 scheduled trips: morning and evening for each bus.
-- 132,000 attendance rows = 3,000 × 22 × 2.
-- 82,987 present, 15,817 late and 33,196 absent outcomes.
-- 2,640 driver shift records, 31,680 GPS observations and 900 feedback records.
-
-The local database also contains earlier sample records. Dataset exports select
-only the generated cohort and its associated infrastructure.
+- **22 verified UET Lahore routes (`Route-1..Route-22`, excluding `Route-2A`)**, **229 stop rows**, **474 morning + afternoon route-stop rows** (including intentional repeated stops and blank/unusual source entries preserved literally).
+- 3,000 students, 60 synthetic 50-seat demonstration buses (`SYN-LHR-0001..0060`), 60 drivers.
+- 120 scheduled trips: **Morning (`MORNING`)** and **Afternoon (`AFTERNOON`)** shifts for each bus anchored to source route boundary times.
+- 132,000 attendance rows = `3,000 × 22 × 2`.
+- 79,714 present, 17,916 late, and 34,370 absent outcomes.
+- 2,640 driver shift records and 900 synthetic feedback records.
+- **0 synthetic GPS telemetry rows**: stop coordinates remain `NULL` and synthetic GPS pings are paused until [`docs/UET_Lahore_Stop_Coordinates_Review.md`](../docs/UET_Lahore_Stop_Coordinates_Review.md) is approved.
 
 ## Files and relationships
 
 | File | Key / purpose |
 |---|---|
-| students.csv | user_id; roll number, name, email, phone, synthetic RFID, department, semester, route/bus/stop, address and emergency contact |
-| attendance.csv | student_id + schedule_id + date; status, actual synthetic boarding timestamp, weather, exams and delay |
-| service_calendar.csv | date; operating-day, weather and exam flags |
-| routes.csv | id; route names, endpoints, schematic length and duration |
-| stops.csv | id; synthetic coordinates and stop names |
-| route_stops.csv | route_id + sequence_order; ordered route links |
-| buses.csv | id; bus number, synthetic registration, capacity and status |
-| drivers.csv | user_id; name, synthetic license, experience, assigned bus |
-| schedules.csv | id; route_id, bus_id, driver_id, shift, times and weekdays |
-| driver_attendance.csv | driver_id + schedule_id + date; historical shift times |
-| gps_telemetry.csv | timestamped bus/route positions and speed; source SYNTHETIC |
-| feedback.csv | student/bus/route; stars, text, VADER-derived sentiment and timestamp |
-| manifest.json | row counts, column names, seed, month and SHA-256 hashes |
-| validation.json | integrity-check results |
-
-A missing weekend attendance row means no scheduled service, not student absence.
-An ABSENT operating-day row has no boarded_at timestamp. Driver check-in timestamps
-are historical and independent of the CSV generation date.
+| `students.csv` | `user_id`, roll number, synthetic identity/contact, assigned UET route, bus, pickup stop |
+| `attendance.csv` | `student_id + schedule_id + date`; status, boarded timestamp, weather, exams, delay |
+| `service_calendar.csv` | `date`; operating-day, weather and exam flags |
+| `routes.csv` | `id`, `Route-1..Route-22` codes, origins/destinations, verbatim morning/afternoon total durations |
+| `stops.csv` | `id`, `code`, exact verbatim stop names (coordinates nullable/blank until approved) |
+| `route_stops.csv` | `route_id + shift_direction + sequence_order`; repeated stops, verbatim times & intervals |
+| `buses.csv` | `id`, bus number, `SYN-LHR-*` plate, capacity, status |
+| `drivers.csv` | `user_id`, synthetic driver license, assigned bus |
+| `schedules.csv` | `id`, route/bus/driver, `MORNING`/`AFTERNOON` shift, source clock boundaries |
+| `driver_attendance.csv` | `driver_id + schedule_id + date`; shift check-in/out |
+| `gps_telemetry.csv` | Header-only (`0` rows until stop coordinates are approved) |
+| `feedback.csv` | student/bus/route, stars, comment, VADER sentiment score & label |
+| `manifest.json` | row counts, column names, seed, month, SHA-256 hashes |
+| `validation.json` | integrity-check results (`status: PASS`) |
 
 ## Reproduce and validate
 
-Run the seed command in the root README, then `scripts/validate_dataset.py`.
-Generation uses random seed 42; SQL identifiers can differ in an already populated
-database. Hashes describe the particular exported files. Repeated generation with
-the same existing cohort exports without duplication. Feedback scores reflect the
-current NLP pipeline; rerun `manage.py rescore_feedback` after a model change.
+```powershell
+python backend_django/manage.py migrate --noinput
+python backend_django/manage.py seed_demo --students 3000 --month 2026-09
+python scripts/validate_dataset.py
+```
 
-The validation checks hashes, counts, unique roll numbers, attendance uniqueness,
-foreign keys, service dates, absent/present timestamps and synthetic markers.
-
-## Analytical use
-
-Attendance includes varied baseline usage, weekday/weather/exam effects, late
-arrival, explicit absence and a subset with declining transport usage. Use
-chronological splits and lag features; do not randomly split the same student's
-future and past trips. Report the baseline alongside model metrics.
-
-These patterns were generated, not measured. One month cannot establish yearly
-seasonality or identify real causal effects. Repeated sample feedback limits NLP
-topic diversity. Do not use this dataset to make decisions about real students.
-
+These patterns remain synthetic demonstration attendance records rather than real operational UET logs.

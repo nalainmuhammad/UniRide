@@ -1,12 +1,10 @@
 """Snapshot-based computation calls with measured, deterministic local fallbacks."""
+import difflib
 import heapq
 import logging
 import ssl
 import threading
 import time
-import difflib
-from copy import deepcopy
-from typing import Any
 import httpx
 from django.conf import settings
 
@@ -15,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 class CircuitBreaker:
     CLOSED, OPEN, HALF_OPEN = "CLOSED", "OPEN", "HALF_OPEN"
+
     def __init__(self, failure_threshold: int = 5, recovery_time_sec: float = 30):
         self.failure_threshold, self.recovery_time_sec = failure_threshold, recovery_time_sec
         self.state, self.failure_count, self.last_state_change = self.CLOSED, 0, time.monotonic()
@@ -53,8 +52,11 @@ class DSAClient:
             if getattr(settings, "DSA_CLIENT_CERT", ""):
                 context.load_cert_chain(settings.DSA_CLIENT_CERT, settings.DSA_CLIENT_KEY)
             async with httpx.AsyncClient(timeout=self.timeout, verify=context) as client:
-                response = await client.post(f"{settings.DSA_SERVICE_URL.rstrip('/')}/api/dsa/{path}", json=payload,
-                    headers={"X-Internal-Api-Key": settings.DSA_INTERNAL_API_KEY})
+                response = await client.post(
+                    f"{settings.DSA_SERVICE_URL.rstrip('/')}/api/dsa/{path}",
+                    json=payload,
+                    headers={"X-Internal-Api-Key": settings.DSA_INTERNAL_API_KEY},
+                )
                 response.raise_for_status()
                 result = response.json()
                 if not isinstance(result, dict):
@@ -66,94 +68,171 @@ class DSAClient:
             logger.warning("DSA request failed; computing local fallback", exc_info=True)
             return None
 
-    async def optimize_route(self, start_node: int, goal_node: int, overrides=None, nodes=None, edges=None) -> dict:
-        nodes, edges = nodes or [], edges or []
-        result = await self._call("route/optimize", {"startNode": start_node, "goalNode": goal_node, "nodes": nodes, "edges": edges, "algorithm": "astar"})
-        if result is not None:
-            return result
-        start = time.perf_counter()
-        adjacency = {}
+    @staticmethod
+    def _python_shortest_path(start_node: int, goal_node: int, nodes: list, edges: list, use_astar: bool, weight_unit: str = "km") -> dict:
+        from transit.services.graph import haversine
+
+        start_time = time.perf_counter()
+        coords = {n["id"]: n for n in nodes}
+        if start_node not in coords or goal_node not in coords:
+            return {"path": [], "found": False, "totalDistanceKm": 0 if weight_unit == "km" else None, "estimatedMinutes": 0, "nodesVisited": 0, "executionTimeMs": 0.0}
+
+        has_all_coords = all(n.get("latitude") is not None and n.get("longitude") is not None for n in nodes)
+        if use_astar and (not has_all_coords or weight_unit == "minutes"):
+            use_astar = False
+
+        adjacency: dict[int, list[dict]] = {}
+        scale = 1.0
         for edge in edges:
-            adjacency.setdefault(edge["from"], []).append(edge)
-        queue, costs, previous = [(0.0, start_node)], {start_node: 0.0}, {}
-        while queue:
-            cost, node = heapq.heappop(queue)
-            if cost != costs[node]:
+            if edge.get("isClosed"):
                 continue
+            adjacency.setdefault(edge["from"], []).append(edge)
+            if use_astar and edge["from"] in coords and edge["to"] in coords:
+                straight = haversine(coords[edge["from"]], coords[edge["to"]])
+                if straight > 0:
+                    base = edge.get("travelMinutes") if weight_unit == "minutes" and edge.get("travelMinutes") is not None else edge.get("distanceKm", 0.0)
+                    eff = base * edge.get("congestionFactor", 1.0)
+                    scale = min(scale, eff / straight)
+
+        def heuristic(a: int, b: int) -> float:
+            if not use_astar or not has_all_coords:
+                return 0.0
+            return scale * haversine(coords[a], coords[b])
+
+        queue: list[tuple[float, int]] = [(heuristic(start_node, goal_node), start_node)]
+        g_scores: dict[int, float] = {start_node: 0.0}
+        previous: dict[int, int] = {}
+        settled: set[int] = set()
+
+        while queue:
+            _, node = heapq.heappop(queue)
+            if node in settled:
+                continue
+            settled.add(node)
             if node == goal_node:
                 break
             for edge in adjacency.get(node, []):
-                new_cost = cost + edge["distanceKm"] * edge.get("congestionFactor", 1)
-                if new_cost < costs.get(edge["to"], float("inf")):
-                    costs[edge["to"]], previous[edge["to"]] = new_cost, node
-                    heapq.heappush(queue, (new_cost, edge["to"]))
-        path = []
-        if goal_node in costs:
+                base = edge.get("travelMinutes") if weight_unit == "minutes" and edge.get("travelMinutes") is not None else edge.get("distanceKm", 0.0)
+                new_cost = g_scores[node] + base * edge.get("congestionFactor", 1.0)
+                if new_cost < g_scores.get(edge["to"], float("inf")):
+                    g_scores[edge["to"]] = new_cost
+                    previous[edge["to"]] = node
+                    heapq.heappush(queue, (new_cost + heuristic(edge["to"], goal_node), edge["to"]))
+
+        path: list[int] = []
+        if goal_node in g_scores:
             current = goal_node
             path = [current]
             while current != start_node:
                 current = previous[current]
                 path.insert(0, current)
-        distance = sum(min(edge["distanceKm"] for edge in adjacency[a] if edge["to"] == b) for a, b in zip(path, path[1:]))
-        return {"path": path, "found": bool(path), "totalDistanceKm": round(distance, 3),
-            "estimatedMinutes": round(costs.get(goal_node, 0) * 2, 1), "algorithmUsed": "dijkstra-python",
-            "executionTimeMs": round((time.perf_counter() - start) * 1000, 3), "fallbackUsed": True}
+        if weight_unit == "minutes":
+            total_km = None
+            eta_minutes = round(g_scores.get(goal_node, 0.0), 1)
+        else:
+            total_km = round(sum(
+                min(edge.get("distanceKm", 0.0) for edge in adjacency[a] if edge["to"] == b)
+                for a, b in zip(path, path[1:])
+            ), 3)
+            eta_minutes = round((g_scores.get(goal_node, 0.0) / 30.0) * 60.0, 1)
+        elapsed_ms = round((time.perf_counter() - start_time) * 1000, 4)
+        return {
+            "path": path,
+            "found": bool(path),
+            "totalDistanceKm": total_km,
+            "estimatedMinutes": eta_minutes,
+            "nodesVisited": len(settled),
+            "executionTimeMs": elapsed_ms,
+        }
 
-    async def allocate_seats(self, buses: list, students: list) -> dict:
-        result = await self._call("seats/allocate", {"buses": buses, "students": students})
+    async def optimize_route(self, start_node: int, goal_node: int, overrides=None, nodes=None, edges=None, weight_unit: str = "km") -> dict:
+        nodes, edges = nodes or [], edges or []
+        has_all_coords = bool(nodes) and all(n.get("latitude") is not None and n.get("longitude") is not None for n in nodes)
+        effective_unit = "minutes" if weight_unit == "minutes" or not has_all_coords else "km"
+        result = await self._call(
+            "route/compare",
+            {"startNode": start_node, "goalNode": goal_node, "nodes": nodes, "edges": edges, "algorithm": "astar", "weightUnit": effective_unit},
+        )
         if result is not None:
             return result
-        copies, assignments, unallocated = deepcopy(buses), [], []
-        for student in students:
-            available = [b for b in copies if b["capacity"] > 0]
-            if not available:
-                unallocated.append(student["studentId"])
-                continue
-            bus = max(available, key=lambda b: (b["capacity"], -b["busId"]))
-            assignments.append({"studentId": student["studentId"], "busId": bus["busId"]})
-            bus["capacity"] -= 1
-        return {"assignments": assignments, "unallocatedStudents": unallocated, "fallbackUsed": True}
+        dijkstra = self._python_shortest_path(start_node, goal_node, nodes, edges, use_astar=False, weight_unit=effective_unit)
+        astar_available = has_all_coords and effective_unit == "km"
+        if not astar_available:
+            return {
+                **dijkstra,
+                "weightUnit": effective_unit,
+                "astarAvailable": False,
+                "astarUnavailableReason": "A* geographical heuristic is unavailable without approved stop coordinates; using Dijkstra local fallback.",
+                "algorithmUsed": "dijkstra-python-fallback",
+                "fallbackUsed": True,
+                "comparison": {
+                    "dijkstra": dijkstra,
+                    "astar": None,
+                    "nodesSaved": 0,
+                },
+            }
+        astar = self._python_shortest_path(start_node, goal_node, nodes, edges, use_astar=True, weight_unit=effective_unit)
+        return {
+            **astar,
+            "weightUnit": effective_unit,
+            "astarAvailable": True,
+            "algorithmUsed": "astar-python-fallback",
+            "fallbackUsed": True,
+            "comparison": {
+                "dijkstra": dijkstra,
+                "astar": astar,
+                "nodesSaved": dijkstra["nodesVisited"] - astar["nodesVisited"],
+            },
+        }
 
     async def find_nearest_stop(self, latitude: float, longitude: float, stops: list, k: int = 3) -> dict:
         result = await self._call("stops/nearest", {"latitude": latitude, "longitude": longitude, "stops": stops, "k": k})
         if result is not None:
             return result
         from transit.services.graph import haversine
+
+        start = time.perf_counter()
         point = {"latitude": latitude, "longitude": longitude}
         nearest = sorted(stops, key=lambda stop: haversine(point, stop))[:k]
-        return {"nearestStops": [{**s, "distanceKm": round(haversine(point, s), 4)} for s in nearest], "fallbackUsed": True}
+        elapsed = round((time.perf_counter() - start) * 1000, 4)
+        return {
+            "nearestStops": [{**s, "distanceKm": round(haversine(point, s), 4)} for s in nearest],
+            "kdtreeTimeMs": None,
+            "linearScanTimeMs": elapsed,
+            "stopCount": len(stops),
+            "fallbackUsed": True,
+        }
 
     async def autocomplete_stop(self, prefix: str, candidate_words: list, max_results: int = 5) -> dict:
-        result = await self._call("stops/autocomplete", {"query": prefix, "words": candidate_words, "maxResults": max_results})
+        result = await self._call(
+            "stops/autocomplete",
+            {"query": prefix, "words": candidate_words, "maxResults": max_results},
+        )
         if result is not None:
             return result
         matches = [word for word in candidate_words if word.lower().startswith(prefix.lower())][:max_results]
         fuzzy = not matches
         if fuzzy:
             lookup = {word.lower(): word for word in candidate_words}
-            matches = [lookup[w] for w in difflib.get_close_matches(prefix.lower(), list(lookup), n=max_results, cutoff=.45)]
-        return {"suggestions": matches, "isFuzzyMatch": fuzzy, "fallbackUsed": True}
+            matches = [lookup[w] for w in difflib.get_close_matches(prefix.lower(), list(lookup), n=max_results, cutoff=0.45)]
+        return {
+            "suggestions": matches,
+            "isFuzzyMatch": fuzzy,
+            "algorithmUsed": "python-fallback",
+            "fallbackUsed": True,
+        }
 
     async def verify_bloom_pass(self, token: str, active_tokens: list) -> dict:
         result = await self._call("passes/verify", {"token": token, "activeTokens": active_tokens})
         if result is not None:
             return result
-        return {"mightBeValid": token in set(active_tokens), "definitelyNotPresent": token not in set(active_tokens), "fallbackUsed": True}
-
-    async def evolve(self, stops: list, generations: int = 100) -> dict:
-        result = await self._call("schedule/evolve", {"stops": stops, "generations": generations, "populationSize": 40, "mutationRate": .1})
-        if result is not None:
-            return result
-        from transit.services.graph import haversine
-        remaining = stops.copy()
-        sequence = [remaining.pop(0)]
-        while remaining:
-            nxt = min(remaining, key=lambda item: haversine(sequence[-1], item))
-            sequence.append(nxt)
-            remaining.remove(nxt)
-        distance = sum(haversine(a, b) for a, b in zip(sequence, sequence[1:]))
-        return {"optimalSequence": [s["id"] for s in sequence], "distanceKm": distance, "algorithm": "nearest-neighbor heuristic", "fallbackUsed": True}
+        present = token in set(active_tokens)
+        return {
+            "mightBeValid": present,
+            "definitelyNotPresent": not present,
+            "requiresExactVerification": True,
+            "fallbackUsed": True,
+        }
 
 
 dsa_client = DSAClient()
-

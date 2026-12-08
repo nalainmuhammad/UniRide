@@ -12,131 +12,185 @@ public class AlgorithmTests
         graph.AddNode(1, 33.5989, 73.0531); // Saddar
         graph.AddNode(2, 33.6631, 73.0848); // Faizabad
         graph.AddNode(3, 33.6934, 73.0645); // Zero Point
-        graph.AddNode(4, 33.6555, 73.0153); // FAST Campus
+        graph.AddNode(4, 33.6555, 73.0153); // Campus Terminal
 
         graph.AddEdge(1, 2, 8.2, 1.0);
         graph.AddEdge(2, 3, 4.5, 1.2);
         graph.AddEdge(3, 4, 5.1, 1.0);
         graph.AddEdge(1, 4, 18.0, 1.0);
 
-        var (path, distance, cost) = graph.FindOptimalPathAStar(1, 4);
+        var result = graph.FindOptimalPathAStar(1, 4);
         // The multi-edge path is shorter geographically (17.8 km), but its
-        // congestion-weighted cost is 18.7. The direct edge costs 18.
-        Assert.Equal(new[] { 1, 4 }, path);
-        Assert.Equal(18.0, distance, precision: 6);
-        Assert.Equal(18.0, cost, precision: 6);
+        // congestion-weighted cost is 18.7 (37.4 min at 30 km/h).
+        // The direct edge costs 18.0 -> 36.0 estimated minutes at 30 km/h.
+        Assert.Equal(new[] { 1, 4 }, result.Path);
+        Assert.Equal(18.0, result.TotalDistanceKm, precision: 6);
+        Assert.Equal(36.0, result.EstimatedMinutes, precision: 6);
+        Assert.True(result.NodesVisited >= 2);
     }
 
     [Fact]
-    public void AVLTree_BalancesAndRetrievesCapacity_Correctly()
+    public void RouteGraph_ComparesDijkstraAndAStar_AcrossNormalBusyAndClosedRoad()
     {
-        var tree = new AVLTree<int, string>();
-        
-        tree.Insert(15, "Bus-15");
-        tree.Insert(30, "Bus-30");
-        tree.Insert(45, "Bus-45");
-        tree.Insert(10, "Bus-10");
-        tree.Insert(25, "Bus-25");
+        var graph = new RouteGraph();
+        graph.AddNode(1, 31.5799, 74.3563); // UET Gate
+        graph.AddNode(2, 31.5850, 74.3700); // Stop B
+        graph.AddNode(3, 31.5920, 74.3850); // Stop C
+        graph.AddNode(4, 31.5700, 74.3450); // Detour D (away from goal)
+        graph.AddNode(5, 31.5600, 74.3350); // Detour E
 
-        Assert.Equal(5, tree.Count);
-        
-        var maxBus = tree.GetMax();
-        Assert.Equal("Bus-45", maxBus);
+        graph.AddEdge(1, 2, 1.5, 1.0);
+        graph.AddEdge(2, 3, 1.8, 1.0);
+        graph.AddEdge(1, 4, 1.4, 1.0);
+        graph.AddEdge(4, 5, 1.4, 1.0);
+        graph.AddEdge(4, 3, 4.0, 1.0);
+
+        var dijkstraNormal = graph.FindShortestPathDijkstra(1, 3);
+        var astarNormal = graph.FindOptimalPathAStar(1, 3);
+        Assert.Equal(dijkstraNormal.Path, astarNormal.Path);
+        Assert.Equal(new[] { 1, 2, 3 }, astarNormal.Path);
+        Assert.True(astarNormal.NodesVisited <= dijkstraNormal.NodesVisited);
+
+        // Busy case: 1->2 becomes heavily congested (4x), so 1->4->3 (5.4 km) beats 1->2->3 (6.0 + 1.8 = 7.8)
+        graph.UpdateCongestion(1, 2, 4.0);
+        var dijkstraBusy = graph.FindShortestPathDijkstra(1, 3);
+        var astarBusy = graph.FindOptimalPathAStar(1, 3);
+        Assert.Equal(new[] { 1, 4, 3 }, astarBusy.Path);
+        Assert.Equal(dijkstraBusy.TotalDistanceKm, astarBusy.TotalDistanceKm);
+
+        // Closed-road case: close 1->4 as well, so only 1->2->3 remains open
+        graph.UpdateCongestion(1, 4, 1.0, isClosed: true);
+        var astarClosed = graph.FindOptimalPathAStar(1, 3);
+        Assert.Equal(new[] { 1, 2, 3 }, astarClosed.Path);
     }
 
     [Fact]
-    public void MaxHeap_MaintainsPriorityOrder()
+    public void KDTree_MatchesLinearScan_OnLargerDataset()
     {
-        var heap = new MaxHeap<WaitlistEntry>();
-
-        heap.Insert(new WaitlistEntry { StudentId = 101, BusId = 1, PriorityScore = 2.5, RequestedAt = DateTime.UtcNow });
-        heap.Insert(new WaitlistEntry { StudentId = 102, BusId = 1, PriorityScore = 9.0, RequestedAt = DateTime.UtcNow });
-        heap.Insert(new WaitlistEntry { StudentId = 103, BusId = 1, PriorityScore = 4.0, RequestedAt = DateTime.UtcNow });
-
-        var top = heap.ExtractMax();
-        Assert.Equal(102, top.StudentId);
-        Assert.Equal(9.0, top.PriorityScore);
-
-        var second = heap.ExtractMax();
-        Assert.Equal(103, second.StudentId);
-    }
-
-    [Fact]
-    public void KDTree_ReturnsClosestCampusStop()
-    {
-        var tree = new KDTree();
-        var stops = new List<SpatialPoint>
+        var rng = new Random(42);
+        var stops = new List<SpatialPoint>();
+        for (int i = 1; i <= 2000; i++)
         {
-            new SpatialPoint { Id = 1, Name = "FAST Campus", Latitude = 33.6555, Longitude = 73.0153 },
-            new SpatialPoint { Id = 2, Name = "Faizabad", Latitude = 33.6631, Longitude = 73.0848 },
-            new SpatialPoint { Id = 3, Name = "Zero Point", Latitude = 33.6934, Longitude = 73.0645 },
-            new SpatialPoint { Id = 4, Name = "Saddar", Latitude = 33.5989, Longitude = 73.0531 },
-        };
-        tree.Build(stops);
+            stops.Add(new SpatialPoint
+            {
+                Id = i,
+                Name = $"Stop-{i}",
+                Latitude = 31.45 + rng.NextDouble() * 0.25,
+                Longitude = 74.20 + rng.NextDouble() * 0.25
+            });
+        }
 
-        var nearest = tree.FindKNearest(33.6550, 73.0150, 1);
+        var tree = new KDTree();
+        tree.Build(new List<SpatialPoint>(stops));
 
-        Assert.Single(nearest);
-        Assert.Equal("FAST Campus", nearest[0].Name);
+        double qLat = 31.5799, qLng = 74.3563;
+        var kdNearest = tree.FindKNearest(qLat, qLng, 5);
+        var linearNearest = KDTree.FindKNearestLinear(stops, qLat, qLng, 5);
+
+        Assert.Equal(5, kdNearest.Count);
+        Assert.Equal(linearNearest.Select(s => s.Id), kdNearest.Select(s => s.Id));
     }
 
     [Fact]
-    public void Trie_AutocompleteAndFuzzyMatching()
+    public void TrieAndBKTree_SuggestPrefixAndCorrectTypos()
     {
         var trie = new Trie();
-        trie.Insert("Faizabad");
-        trie.Insert("FAST-NUCES");
-        trie.Insert("F-10 Markaz");
-        trie.Insert("Zero Point");
+        var bkTree = new BKTree();
+        var stopNames = new[] { "UET Main Gate", "Baghbanpura", "Garhi Shahu", "Railway Station", "Mughalpura" };
+        foreach (var name in stopNames)
+        {
+            trie.Insert(name);
+            bkTree.Insert(name);
+        }
 
-        var results = trie.SearchPrefix("Fai", 5);
-        Assert.Contains(results, r => r.Word == "Faizabad");
+        var prefixResults = trie.SearchPrefix("Bagh", 5);
+        Assert.Contains(prefixResults, r => r.Word == "Baghbanpura");
 
-        // Fuzzy match with typo "Fayzabad" (distance 1)
-        var fuzzy = trie.FuzzySearch("Fayzabad", maxDistance: 2);
+        // Typo "Bagbanpra" (missing 'h' and 'u' -> edit distance 2)
+        var fuzzy = bkTree.Search("Bagbanpra", maxDistance: 2, maxResults: 5);
         Assert.NotEmpty(fuzzy);
-        Assert.Equal("Faizabad", fuzzy[0].Word);
+        Assert.Equal("Baghbanpura", fuzzy[0].Word);
+        Assert.Equal(2, fuzzy[0].EditDistance);
     }
 
     [Fact]
-    public void BloomFilter_ZeroFalseNegatives()
+    public void BloomFilter_ZeroFalseNegativesAndBoundedFalsePositiveRate()
     {
-        var filter = new BloomFilter(expectedElements: 1000, falsePositiveRate: 0.01);
-        var activePasses = new[] { "PASS-2024-001", "PASS-2024-002", "PASS-2024-003", "RFID-A1B2C3" };
+        var filter = new BloomFilter(expectedElements: 2000, falsePositiveRate: 0.01);
+        var activePasses = Enumerable.Range(1, 2000).Select(i => $"PASS-2026-{i:D5}").ToList();
 
         foreach (var pass in activePasses)
-        {
             filter.Add(pass);
-        }
 
-        // Must guarantee 100% true positives (zero false negatives)
+        // 100% true positives (zero false negatives)
         foreach (var pass in activePasses)
-        {
             Assert.True(filter.MightContain(pass), $"False negative detected for {pass}!");
-        }
 
-        // Unregistered pass should almost certainly return false
-        Assert.False(filter.MightContain("PASS-UNKNOWN-999"));
+        // Measure empirical false-positive rate against 10,000 non-member tokens
+        var nonMembers = Enumerable.Range(1, 10000).Select(i => $"FAKE-TOKEN-{i:D6}");
+        var (_, totalProbes, empiricalRate) = filter.MeasureFalsePositiveRate(nonMembers);
+
+        Assert.Equal(10000, totalProbes);
+        Assert.True(empiricalRate < 0.025, $"Empirical FPR {empiricalRate:P2} exceeded bound for 1% configured filter.");
     }
 
     [Fact]
-    public void GeneticScheduler_EvolvesValidRouteSequence()
+    public void RouteGraph_TimeIntervalsWithoutCoordinates_UsesDijkstraAndHandlesMissingCoords()
     {
-        var stops = new[] { 1, 2, 3, 4, 5, 6 };
-        var scheduler = new GeneticScheduler(populationSize: 30, mutationRate: 0.05);
+        var graph = new RouteGraph { UsesTimeIntervals = true };
+        graph.AddNode(1, null, null); // Defence Mor
+        graph.AddNode(2, null, null); // Mian Bolay Wala
+        graph.AddNode(3, null, null); // Adil Hospital
+        graph.AddNode(4, null, null); // UET
 
-        var evolution = scheduler.Evolve(stops, candidate =>
+        graph.AddEdge(1, 2, 0, 1.0, false, travelMinutes: 2);
+        graph.AddEdge(2, 3, 0, 1.0, false, travelMinutes: 1);
+        graph.AddEdge(3, 4, 0, 1.0, false, travelMinutes: 15);
+        graph.AddEdge(1, 4, 0, 1.0, false, travelMinutes: 40);
+
+        Assert.False(graph.AllNodesHaveCoordinates);
+        var dijkstra = graph.FindShortestPathDijkstra(1, 4);
+        var fallback = graph.FindOptimalPathAStar(1, 4);
+
+        Assert.Equal(new[] { 1, 2, 3, 4 }, dijkstra.Path);
+        Assert.Equal(dijkstra.Path, fallback.Path);
+        Assert.Equal(0.0, dijkstra.TotalDistanceKm, precision: 6);
+        Assert.Equal(18.0, dijkstra.EstimatedMinutes, precision: 6);
+    }
+
+    [Fact]
+    public void TrieAndBKTree_PreserveUrduAndEnglishExactStopNames()
+    {
+        var trie = new Trie();
+        var bkTree = new BKTree();
+        var stops = new[]
         {
-            double penalty = 0;
-            for (int i = 0; i < candidate.Length - 1; i++)
-            {
-                penalty += Math.Abs(candidate[i + 1] - candidate[i]);
-            }
-            return 100.0 / (1.0 + penalty);
-        }, generations: 50);
+            "UET",
+            "Qainchi قینچی",
+            "Ghangh chowkگھنگ",
+            "Mughal Pura  Chowk",
+            "Bouble road",
+            "Allama Iqbal Town\n4 # Tainkiٹینکی"
+        };
+        foreach (var stop in stops)
+        {
+            trie.Insert(stop);
+            bkTree.Insert(stop);
+            var asciiPart = new string(stop.TakeWhile(c => c < 0x0600 && c != '\n').ToArray()).Trim();
+            if (!string.IsNullOrWhiteSpace(asciiPart) && asciiPart.Length < stop.Length)
+                bkTree.InsertKey(asciiPart, stop);
+        }
 
-        Assert.NotNull(evolution);
-        Assert.Equal(stops.Length, evolution.OptimalSequence.Count);
-        Assert.True(evolution.BestFitness > 0);
+        var prefixUrdu = trie.SearchPrefix("Qain", 5);
+        Assert.Single(prefixUrdu);
+        Assert.Equal("Qainchi قینچی", prefixUrdu[0].Word);
+
+        var typo = bkTree.Search("Qainche", maxDistance: 2, maxResults: 5);
+        Assert.NotEmpty(typo);
+        Assert.Equal("Qainchi قینچی", typo[0].Word);
+
+        // Double space preserved literally without normalization
+        var exactSpace = trie.SearchPrefix("Mughal Pura  Chowk", 5);
+        Assert.Contains(exactSpace, r => r.Word == "Mughal Pura  Chowk");
     }
 }

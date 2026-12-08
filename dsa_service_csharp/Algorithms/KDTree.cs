@@ -204,6 +204,29 @@ public class KDTree
         if (diff >= 0 || axisDist <= radiusKm) RangeSearchHelper(node.Right, target, radiusKm, results);
     }
 
+    /// <summary>
+    /// Simple linear scan baseline for K-nearest stops (O(n log n) sort or O(n * k)).
+    /// Used to benchmark KDTree query performance against brute-force scanning.
+    /// </summary>
+    public static List<SpatialPoint> FindKNearestLinear(List<SpatialPoint> points, double latitude, double longitude, int k)
+    {
+        if (points.Count == 0 || k <= 0) return new List<SpatialPoint>();
+        var target = new SpatialPoint { Latitude = latitude, Longitude = longitude };
+        return points
+            .Select(p => new SpatialPoint
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Latitude = p.Latitude,
+                Longitude = p.Longitude,
+                DistanceTo = Math.Round(HaversineKm(target, p), 4)
+            })
+            .OrderBy(p => p.DistanceTo)
+            .ThenBy(p => p.Id)
+            .Take(k)
+            .ToList();
+    }
+
     /// <summary>Haversine formula for great-circle distance in kilometers.</summary>
     private static double HaversineKm(SpatialPoint a, SpatialPoint b)
     {

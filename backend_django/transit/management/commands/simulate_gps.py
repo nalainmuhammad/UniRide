@@ -19,9 +19,9 @@ class Command(BaseCommand):
         trip=Schedule.objects.select_related("driver","bus").filter(pk=options["schedule"],is_active=True).first()
         if not trip:
             raise CommandError("Choose an existing active schedule ID.")
-        points=[r.stop for r in trip.route.route_stops.select_related("stop").order_by("sequence_order")]
+        points=[r.stop for r in trip.route.route_stops.select_related("stop").order_by("shift_direction","sequence_order") if r.stop.latitude is not None and r.stop.longitude is not None]
         if len(points)<2:
-            raise CommandError("Route needs two stops.")
+            raise CommandError("Route needs at least two stops with approved GPS coordinates.")
         start=time.monotonic()
         try:
             while time.monotonic()-start<options["seconds"]:

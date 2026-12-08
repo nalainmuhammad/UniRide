@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using UniRide.DSA.Algorithms;
 using UniRide.DSA.DTOs;
@@ -51,105 +51,232 @@ app.Use(async (context, next) =>
 });
 app.MapGet("/api/dsa/health", () => Results.Ok(new { status = "healthy", service = "UniRide DSA" }));
 
+static (RouteGraph? Graph, IResult? Error) BuildValidatedGraph(SnapshotRouteRequest req)
+{
+    if (req.Nodes.Count > 10000 || req.Edges.Count > 50000)
+        return (null, Results.BadRequest(new { detail = "Graph too large." }));
+    if (req.Algorithm is not ("astar" or "dijkstra") || req.WeightUnit is not ("km" or "minutes"))
+        return (null, Results.BadRequest(new { detail = "Invalid algorithm or weight unit." }));
+    var ids = req.Nodes.Select(n => n.Id).ToHashSet();
+    if (ids.Count != req.Nodes.Count
+        || req.Nodes.Any(n =>
+            (n.Latitude.HasValue != n.Longitude.HasValue)
+            || (n.Latitude.HasValue && (!double.IsFinite(n.Latitude.Value) || Math.Abs(n.Latitude.Value) > 90))
+            || (n.Longitude.HasValue && (!double.IsFinite(n.Longitude.Value) || Math.Abs(n.Longitude.Value) > 180))))
+        return (null, Results.BadRequest(new { detail = "Invalid graph nodes." }));
+    var graph = new RouteGraph();
+    foreach (var n in req.Nodes) graph.AddNode(n.Id, n.Latitude, n.Longitude);
+    foreach (var e in req.Edges)
+    {
+        if (!ids.Contains(e.From) || !ids.Contains(e.To)
+            || !double.IsFinite(e.DistanceKm) || e.DistanceKm < 0
+            || (e.TravelMinutes.HasValue && (!double.IsFinite(e.TravelMinutes.Value) || e.TravelMinutes.Value < 0))
+            || !double.IsFinite(e.CongestionFactor) || e.CongestionFactor < 1)
+            return (null, Results.BadRequest(new { detail = "Invalid graph edge." }));
+        graph.AddEdge(e.From, e.To, e.DistanceKm, e.CongestionFactor, e.IsClosed, e.TravelMinutes);
+    }
+    graph.UsesTimeIntervals = req.WeightUnit == "minutes" || !graph.AllNodesHaveCoordinates;
+    return (graph, null);
+}
+
 // Every request owns its algorithm instance. Transactional state stays in Django.
 app.MapPost("/api/dsa/route/optimize", (SnapshotRouteRequest req) =>
 {
-    if (req.Nodes.Count > 10000 || req.Edges.Count > 50000) return Results.BadRequest(new { detail = "Graph too large." });
-    var graph = new RouteGraph();
-    foreach (var n in req.Nodes) graph.AddNode(n.Id, n.Latitude, n.Longitude);
-    var ids = req.Nodes.Select(n => n.Id).ToHashSet();
-    if (ids.Count != req.Nodes.Count || req.Nodes.Any(n => !double.IsFinite(n.Latitude) || !double.IsFinite(n.Longitude) || Math.Abs(n.Latitude) > 90 || Math.Abs(n.Longitude) > 180)
-        || req.Algorithm is not ("astar" or "dijkstra"))
-        return Results.BadRequest(new { detail = "Invalid graph nodes or algorithm." });
-    foreach (var e in req.Edges)
-    {
-        if (!ids.Contains(e.From) || !ids.Contains(e.To) || !double.IsFinite(e.DistanceKm) || e.DistanceKm < 0 || !double.IsFinite(e.CongestionFactor) || e.CongestionFactor < 1)
-            return Results.BadRequest(new { detail = "Invalid graph edge." });
-        graph.AddEdge(e.From, e.To, e.DistanceKm, e.CongestionFactor);
-    }
+    var (graph, error) = BuildValidatedGraph(req);
+    if (error is not null || graph is null) return error!;
     var timer = Stopwatch.StartNew();
-    var result = req.Algorithm == "dijkstra" ? graph.FindShortestPathDijkstra(req.StartNode, req.GoalNode) : graph.FindOptimalPathAStar(req.StartNode, req.GoalNode);
-    return Results.Ok(new { result.Path, result.TotalDistanceKm, result.EstimatedMinutes, result.Found, algorithmUsed = req.Algorithm, executionTimeMs = timer.Elapsed.TotalMilliseconds });
-});
-
-app.MapPost("/api/dsa/seats/allocate", (SnapshotAllocationRequest req) =>
-{
-    if (req.Buses.Count > 10000 || req.Students.Count > 30000 || req.Buses.Any(b => b.Capacity < 0 || b.Capacity > 200)
-        || req.Buses.Select(b => b.BusId).Distinct().Count() != req.Buses.Count
-        || req.Students.Select(s => s.StudentId).Distinct().Count() != req.Students.Count)
-        return Results.BadRequest(new { detail = "Invalid allocation snapshot." });
-    var tree = new AVLTree<(int, int), CapacityCandidate>();
-    foreach (var b in req.Buses) tree.Insert((b.Capacity, -b.BusId), b);
-    var assigned = new List<object>();
-    var unallocated = new List<int>();
-    foreach (var s in req.Students)
+    var astarAllowed = graph.AllNodesHaveCoordinates && !graph.UsesTimeIntervals;
+    var useDijkstra = req.Algorithm == "dijkstra" || !astarAllowed;
+    var result = useDijkstra
+        ? graph.FindShortestPathDijkstra(req.StartNode, req.GoalNode)
+        : graph.FindOptimalPathAStar(req.StartNode, req.GoalNode);
+    timer.Stop();
+    return Results.Ok(new
     {
-        var bus = tree.GetMax();
-        if (bus is null || bus.Capacity <= 0) { unallocated.Add(s.StudentId); continue; }
-        tree.Delete((bus.Capacity, -bus.BusId));
-        assigned.Add(new { studentId = s.StudentId, busId = bus.BusId });
-        var updated = bus with { Capacity = bus.Capacity - 1 };
-        tree.Insert((updated.Capacity, -updated.BusId), updated);
-    }
-    return Results.Ok(new { assignments = assigned, unallocatedStudents = unallocated, algorithm = "AVL" });
+        result.Path,
+        TotalDistanceKm = graph.UsesTimeIntervals ? (double?)null : result.TotalDistanceKm,
+        result.EstimatedMinutes,
+        result.NodesVisited,
+        result.Found,
+        weightUnit = graph.UsesTimeIntervals ? "minutes" : "km",
+        astarAvailable = astarAllowed,
+        algorithmUsed = req.Algorithm == "astar" && !astarAllowed ? "dijkstra-fallback" : (useDijkstra ? "dijkstra" : "astar"),
+        executionTimeMs = Math.Round(timer.Elapsed.TotalMilliseconds, 4)
+    });
 });
 
-app.MapPost("/api/dsa/waitlist/order", (List<WaitlistEntryDTO> entries) =>
+app.MapPost("/api/dsa/route/compare", (SnapshotRouteRequest req) =>
 {
-    var heap = new MaxHeap<WaitlistEntry>();
-    foreach (var e in entries)
-        heap.Insert(new WaitlistEntry { StudentId = e.StudentId, BusId = e.BusId, PriorityScore = e.PriorityScore, RequestedAt = e.RequestedAt });
-    var ordered = new List<int>();
-    while (!heap.IsEmpty) ordered.Add(heap.ExtractMax().StudentId);
-    return Results.Ok(new { studentIds = ordered, algorithm = "MaxHeap" });
+    var (graph, error) = BuildValidatedGraph(req);
+    if (error is not null || graph is null) return error!;
+
+    var dijkstraTimer = Stopwatch.StartNew();
+    var dijkstra = graph.FindShortestPathDijkstra(req.StartNode, req.GoalNode);
+    dijkstraTimer.Stop();
+
+    var astarAvailable = graph.AllNodesHaveCoordinates && !graph.UsesTimeIntervals;
+    var weightUnit = graph.UsesTimeIntervals ? "minutes" : "km";
+
+    if (!astarAvailable)
+    {
+        return Results.Ok(new
+        {
+            dijkstra.Path,
+            TotalDistanceKm = graph.UsesTimeIntervals ? (double?)null : dijkstra.TotalDistanceKm,
+            dijkstra.EstimatedMinutes,
+            dijkstra.Found,
+            nodesVisited = dijkstra.NodesVisited,
+            weightUnit,
+            astarAvailable = false,
+            astarUnavailableReason = "A* geographical heuristic is unavailable without approved stop coordinates; using Dijkstra shortest-time routing.",
+            algorithmUsed = "dijkstra-fallback",
+            executionTimeMs = Math.Round(dijkstraTimer.Elapsed.TotalMilliseconds, 4),
+            comparison = new
+            {
+                dijkstra = new
+                {
+                    dijkstra.Path,
+                    TotalDistanceKm = graph.UsesTimeIntervals ? (double?)null : dijkstra.TotalDistanceKm,
+                    dijkstra.EstimatedMinutes,
+                    dijkstra.NodesVisited,
+                    dijkstra.Found,
+                    executionTimeMs = Math.Round(dijkstraTimer.Elapsed.TotalMilliseconds, 4)
+                },
+                astar = (object?)null,
+                nodesSaved = 0
+            }
+        });
+    }
+
+    var astarTimer = Stopwatch.StartNew();
+    var astar = graph.FindOptimalPathAStar(req.StartNode, req.GoalNode);
+    astarTimer.Stop();
+
+    return Results.Ok(new
+    {
+        astar.Path,
+        astar.TotalDistanceKm,
+        astar.EstimatedMinutes,
+        astar.Found,
+        nodesVisited = astar.NodesVisited,
+        weightUnit,
+        astarAvailable = true,
+        astarUnavailableReason = (string?)null,
+        algorithmUsed = "astar",
+        executionTimeMs = Math.Round(astarTimer.Elapsed.TotalMilliseconds, 4),
+        comparison = new
+        {
+            dijkstra = new
+            {
+                dijkstra.Path,
+                dijkstra.TotalDistanceKm,
+                dijkstra.EstimatedMinutes,
+                dijkstra.NodesVisited,
+                dijkstra.Found,
+                executionTimeMs = Math.Round(dijkstraTimer.Elapsed.TotalMilliseconds, 4)
+            },
+            astar = new
+            {
+                astar.Path,
+                astar.TotalDistanceKm,
+                astar.EstimatedMinutes,
+                astar.NodesVisited,
+                astar.Found,
+                executionTimeMs = Math.Round(astarTimer.Elapsed.TotalMilliseconds, 4)
+            },
+            nodesSaved = dijkstra.NodesVisited - astar.NodesVisited
+        }
+    });
 });
 
 app.MapPost("/api/dsa/stops/nearest", (SnapshotNearestRequest req) =>
 {
     if (req.K < 1 || req.K > 20 || req.Stops.Count > 10000 || Math.Abs(req.Latitude) > 90 || Math.Abs(req.Longitude) > 180)
         return Results.BadRequest(new { detail = "Invalid coordinates or limit." });
+    var points = req.Stops.Select(s => new SpatialPoint { Id = s.Id, Name = s.Name, Latitude = s.Latitude, Longitude = s.Longitude }).ToList();
     var tree = new KDTree();
-    tree.Build(req.Stops.Select(s => new SpatialPoint { Id = s.Id, Name = s.Name, Latitude = s.Latitude, Longitude = s.Longitude }).ToList());
-    return Results.Ok(new { nearestStops = tree.FindKNearest(req.Latitude, req.Longitude, req.K).Select(s => new { s.Id, s.Name, s.Latitude, s.Longitude, distanceKm = s.DistanceTo }) });
+    tree.Build(points);
+
+    var kdTimer = Stopwatch.StartNew();
+    var nearest = tree.FindKNearest(req.Latitude, req.Longitude, req.K);
+    kdTimer.Stop();
+
+    var linearTimer = Stopwatch.StartNew();
+    _ = KDTree.FindKNearestLinear(points, req.Latitude, req.Longitude, req.K);
+    linearTimer.Stop();
+
+    return Results.Ok(new
+    {
+        nearestStops = nearest.Select(s => new { s.Id, s.Name, s.Latitude, s.Longitude, distanceKm = s.DistanceTo }),
+        kdtreeTimeMs = Math.Round(kdTimer.Elapsed.TotalMilliseconds, 4),
+        linearScanTimeMs = Math.Round(linearTimer.Elapsed.TotalMilliseconds, 4),
+        stopCount = points.Count
+    });
 });
 
 app.MapPost("/api/dsa/stops/autocomplete", (SnapshotSearchRequest req) =>
 {
     if (req.Query.Length > 100 || req.Words.Count > 10000 || req.MaxResults < 1 || req.MaxResults > 20)
         return Results.BadRequest(new { detail = "Search exceeds limits." });
+
     var trie = new Trie();
-    foreach (var word in req.Words) trie.Insert(word);
-    var results = trie.SmartSearch(req.Query, req.MaxResults);
-    return Results.Ok(new { suggestions = results.Select(r => r.Word), isFuzzyMatch = results.Any(r => r.EditDistance > 0) });
+    var bkTree = new BKTree();
+    foreach (var word in req.Words)
+    {
+        trie.Insert(word);
+        bkTree.Insert(word);
+        // Also index bilingual ASCII segment (e.g. "Qainchi" for "Qainchi قینچی") so
+        // fuzzy search still matches while strictly returning the unmodified original word.
+        var asciiPart = new string(word.TakeWhile(c => c < 0x0600 && c != '\n').ToArray()).Trim();
+        if (!string.IsNullOrWhiteSpace(asciiPart) && asciiPart.Length < word.Length)
+            bkTree.InsertKey(asciiPart, word);
+    }
+
+    var prefixResults = trie.SearchPrefix(req.Query, req.MaxResults);
+    if (prefixResults.Count >= 3 || prefixResults.Count == req.MaxResults)
+    {
+        return Results.Ok(new
+        {
+            suggestions = prefixResults.Select(r => r.Word),
+            isFuzzyMatch = false,
+            algorithmUsed = "Trie"
+        });
+    }
+
+    var fuzzyResults = bkTree.Search(req.Query, maxDistance: 2, req.MaxResults);
+    var combined = prefixResults
+        .Concat(fuzzyResults)
+        .DistinctBy(r => r.Word.ToLowerInvariant())
+        .Take(req.MaxResults)
+        .ToList();
+
+    return Results.Ok(new
+    {
+        suggestions = combined.Select(r => r.Word),
+        isFuzzyMatch = combined.Any(r => r.EditDistance > 0),
+        algorithmUsed = combined.Any(r => r.EditDistance > 0) ? "Trie + BK-Tree" : "Trie"
+    });
 });
 
 app.MapPost("/api/dsa/passes/verify", (SnapshotBloomRequest req) =>
 {
     if (req.ActiveTokens.Count > 30000 || req.Token.Length > 2048 || req.ActiveTokens.Any(t => t.Length > 2048))
         return Results.BadRequest(new { detail = "Token snapshot exceeds limits." });
-    var bloom = new BloomFilter();
+    var expected = Math.Max(100, req.ActiveTokens.Count);
+    var bloom = new BloomFilter(expectedElements: expected, falsePositiveRate: 0.01);
     foreach (var token in req.ActiveTokens) bloom.Add(token);
     var maybe = bloom.MightContain(req.Token);
-    return Results.Ok(new { mightBeValid = maybe, definitelyNotPresent = !maybe, requiresExactVerification = true });
+    return Results.Ok(new
+    {
+        mightBeValid = maybe,
+        definitelyNotPresent = !maybe,
+        requiresExactVerification = true,
+        bitSize = bloom.BitSize,
+        hashCount = bloom.HashCount,
+        insertedCount = bloom.InsertedCount,
+        theoreticalFalsePositiveRate = Math.Round(bloom.TheoreticalFalsePositiveRate(), 6)
+    });
 });
 
-app.MapPost("/api/dsa/schedule/evolve", (SnapshotEvolveRequest req) =>
-{
-    if (req.Stops.Count < 2 || req.Stops.Count > 100 || req.Stops.Select(s => s.Id).Distinct().Count() != req.Stops.Count || req.Generations < 1 || req.Generations > 300 || req.PopulationSize < 4 || req.PopulationSize > 200 || req.MutationRate < 0 || req.MutationRate > 1)
-        return Results.BadRequest(new { detail = "Invalid scheduler parameters." });
-    var byId = req.Stops.ToDictionary(s => s.Id);
-    double Distance(int a, int b)
-    {
-        var p = byId[a]; var q = byId[b];
-        var dlat = (q.Latitude - p.Latitude) * Math.PI / 180;
-        var dlon = (q.Longitude - p.Longitude) * Math.PI / 180;
-        var h = Math.Pow(Math.Sin(dlat / 2), 2) + Math.Cos(p.Latitude * Math.PI / 180) * Math.Cos(q.Latitude * Math.PI / 180) * Math.Pow(Math.Sin(dlon / 2), 2);
-        return 12742 * Math.Asin(Math.Min(1, Math.Sqrt(h)));
-    }
-    double Fitness(int[] seq) => -Enumerable.Range(0, seq.Length - 1).Sum(i => Distance(seq[i], seq[i + 1]));
-    var result = new GeneticScheduler(req.PopulationSize, req.MutationRate, seed: 42).Evolve(req.Stops.Select(s => s.Id).ToArray(), Fitness, req.Generations);
-    return Results.Ok(new { result.OptimalSequence, distanceKm = -result.BestFitness, result.EvolutionHistory, algorithm = "Genetic stop-order optimization" });
-});
 app.Run();
 public partial class Program { }
-

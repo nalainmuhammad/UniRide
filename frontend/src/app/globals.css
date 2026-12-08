@@ -364,118 +364,6 @@ small {
   gap: 34px;
   font-size: 13px;
 }
-.landing-hero {
-  max-width: 1320px;
-  margin: auto;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 55px;
-  padding: 60px 56px 65px;
-  align-items: center;
-}
-.hero-copy h1 {
-  font-size: 74px;
-  letter-spacing: -0.065em;
-  line-height: 1.06;
-  margin: 25px 0;
-}
-.hero-copy h1 em {
-  font-family: inherit;
-  font-weight: 400;
-  color: #0f52ba;
-}
-.hero-copy > p {
-  font-size: 16px;
-  max-width: 370px;
-  line-height: 1.8;
-}
-.hero-copy > .toolbar {
-  margin-top: 28px;
-}
-.hero-footnote {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 33px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.hero-art {
-  border-radius: 28px;
-  background: #d6e6f3;
-  position: relative;
-  padding: 30px 0 25px;
-  overflow: hidden;
-  transform: rotate(2deg);
-}
-.hero-art > svg {
-  width: 100%;
-  display: block;
-}
-.art-label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  padding-left: 30px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.art-ticket {
-  position: absolute;
-  bottom: 30px;
-  right: 23px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  background: #ffffff;
-  border-radius: 13px;
-  padding: 15px 20px;
-  box-shadow: 0 8px 25px #00092610;
-  transform: rotate(-5deg);
-}
-.art-ticket strong,
-.art-ticket span {
-  display: block;
-}
-.art-ticket span {
-  font-size: 11px;
-  color: var(--muted);
-}
-.landing-stats {
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  max-width: 1208px;
-  margin: auto;
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1.4fr;
-  padding: 29px 0;
-  align-items: center;
-}
-.landing-stats > div {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  border-right: 1px solid var(--line);
-  padding-left: 35px;
-}
-.landing-stats > div:first-child {
-  padding-left: 0;
-}
-.landing-stats strong {
-  font-size: 34px;
-  font-weight: 500;
-  letter-spacing: -1.5px;
-}
-.landing-stats span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.landing-stats p {
-  margin: 0;
-  padding-left: 35px;
-  font-size: 13px;
-}
 .landing-section {
   max-width: 1320px;
   margin: auto;
@@ -497,32 +385,6 @@ small {
   font-size: 13px;
   line-height: 1.8;
 }
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-.feature-grid article {
-  padding: 28px;
-  background: #f0f5fb;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-.feature-grid article > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 33px;
-}
-.feature-grid article > div span {
-  font-size: 12px;
-  color: #5d6c83;
-}
-.feature-grid p {
-  font-size: 13px;
-  line-height: 1.8;
-  max-width: 280px;
-}
 .map-section {
   padding-top: 10px;
 }
@@ -533,21 +395,6 @@ small {
   z-index: 1;
   background: #d6e6f3;
   overflow: hidden;
-}
-.landing-cta {
-  max-width: 1208px;
-  margin: 0 auto 70px;
-  padding: 42px 45px;
-  background: #d6e6f3;
-  border-radius: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 30px;
-}
-.landing-cta h2 {
-  font-size: 42px;
-  margin-top: 12px;
 }
 .public-footer {
   border-top: 1px solid var(--line);
@@ -1167,13 +1014,6 @@ thead th:last-child {
 .boarding-pass h3 {
   font-size: 23px;
 }
-.boarding-pass .pass-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-  padding: 15px;
-  border-top: 1px dashed var(--line);
-}
 .workspace-dialog details {
   font-size: 11px;
   margin-top: 20px;
@@ -1209,23 +1049,6 @@ thead th:last-child {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.analysis-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-bottom: 22px;
-}
-.analysis-tabs button {
-  padding: 9px 13px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  font-size: 11px;
-}
-.analysis-tabs button.active {
-  background: var(--primary);
-  color: white;
-  border-color: var(--primary);
-}
 .analysis-results {
   margin-top: 24px;
   display: grid;
@@ -1248,22 +1071,12 @@ thead th:last-child {
   display: block;
   overflow: auto;
 }
-.analysis-results .result-value {
-  font-size: 24px;
-}
-.analytics-panel > .toolbar,
 .panel > .toolbar {
   margin: 20px 0;
 }
 .panel > label {
   margin: 20px 0;
   max-width: 430px;
-}
-.metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin: 20px 0;
 }
 .metric {
   padding: 18px;
@@ -1334,18 +1147,6 @@ thead th:last-child {
   }
 }
 @media (max-width: 1150px) {
-  .hero-copy h1 {
-    font-size: 61px;
-  }
-  .landing-hero {
-    gap: 30px;
-  }
-  .landing-stats {
-    margin: 0 40px;
-  }
-  .landing-cta {
-    margin: 0 40px 60px;
-  }
   .overview-grid {
     grid-template-columns: 1.6fr 1fr;
   }
@@ -1415,56 +1216,6 @@ thead th:last-child {
     gap: 18px;
     font-size: 11px;
   }
-  .landing-hero {
-    padding: 40px 28px 50px;
-    gap: 25px;
-  }
-  .hero-copy h1 {
-    font-size: 48px;
-  }
-  .hero-copy .eyebrow {
-    font-size: 8px;
-  }
-  .hero-copy > p {
-    font-size: 13px;
-  }
-  .hero-art {
-    border-radius: 18px;
-  }
-  .art-ticket {
-    padding: 10px;
-    gap: 10px;
-    right: 12px;
-    bottom: 18px;
-    font-size: 11px;
-  }
-  .art-label {
-    font-size: 8px;
-    padding-left: 20px;
-  }
-  .hero-footnote {
-    font-size: 9px;
-  }
-  .landing-stats {
-    grid-template-columns: repeat(3, 1fr);
-    margin: 0 28px;
-  }
-  .landing-stats p {
-    display: none;
-  }
-  .landing-stats > div {
-    padding-left: 20px;
-    gap: 10px;
-  }
-  .landing-stats > div:last-of-type {
-    border: 0;
-  }
-  .landing-stats strong {
-    font-size: 29px;
-  }
-  .landing-stats span {
-    font-size: 10px;
-  }
   .landing-section {
     padding: 50px 28px;
   }
@@ -1473,22 +1224,6 @@ thead th:last-child {
   }
   .section-title p {
     font-size: 11px;
-  }
-  .feature-grid article {
-    padding: 22px;
-  }
-  .feature-grid h3 {
-    font-size: 18px;
-  }
-  .feature-grid p {
-    font-size: 11px;
-  }
-  .landing-cta {
-    margin: 0 28px 50px;
-    padding: 30px;
-  }
-  .landing-cta h2 {
-    font-size: 33px;
   }
   .public-footer {
     padding: 25px 28px;
@@ -1524,53 +1259,6 @@ thead th:last-child {
   .public-header .primary {
     padding: 10px 14px;
   }
-  .landing-hero {
-    grid-template-columns: 1fr;
-    padding: 25px 22px 42px;
-    gap: 35px;
-  }
-  .hero-copy h1 {
-    font-size: 59px;
-    margin: 20px 0;
-  }
-  .hero-copy .eyebrow {
-    font-size: 8px;
-    letter-spacing: 0.08em;
-  }
-  .hero-copy > p {
-    font-size: 14px;
-  }
-  .hero-footnote {
-    margin-top: 22px;
-  }
-  .hero-art {
-    max-height: 360px;
-    transform: rotate(1deg);
-    margin: 0 6px;
-  }
-  .hero-art > svg {
-    height: 300px;
-  }
-  .art-ticket {
-    right: 20px;
-    bottom: 20px;
-    padding: 12px 16px;
-    font-size: 12px;
-  }
-  .landing-stats {
-    margin: 0 22px;
-    padding: 22px 0;
-    gap: 10px;
-  }
-  .landing-stats > div {
-    flex-direction: column;
-    gap: 0;
-    padding: 0;
-    align-items: flex-start;
-  }
-  .landing-stats strong {
-    font-size: 29px;
-  }
   .landing-section {
     padding: 45px 22px;
   }
@@ -1588,37 +1276,11 @@ thead th:last-child {
   .section-title .secondary {
     margin-top: 20px;
   }
-  .feature-grid {
-    grid-template-columns: 1fr;
-    gap: 13px;
-  }
-  .feature-grid article {
-    padding: 25px;
-  }
-  .feature-grid article > div {
-    margin-bottom: 24px;
-  }
-  .feature-grid p {
-    font-size: 13px;
-    max-width: 100%;
-  }
-  .feature-grid h3 {
-    font-size: 22px;
-  }
   .map-section {
     padding-top: 0;
   }
   .map-canvas {
     height: 340px;
-  }
-  .landing-cta {
-    margin: 0 22px 40px;
-    padding: 30px 25px;
-    display: block;
-  }
-  .landing-cta .primary {
-    margin-top: 25px;
-    white-space: normal;
   }
   .public-footer {
     flex-wrap: wrap;
@@ -1759,22 +1421,12 @@ thead th:last-child {
   .data-properties {
     grid-template-columns: 1fr;
   }
-  .metrics-grid {
-    grid-template-columns: 1fr;
-  }
   .toolbar {
     gap: 9px;
   }
   .toolbar label {
     flex: 1;
     min-width: 130px;
-  }
-  .analysis-tabs {
-    gap: 5px;
-  }
-  .analysis-tabs button {
-    padding: 8px 10px;
-    font-size: 10px;
   }
   .schedule-page {
     padding: 0 20px;

@@ -176,11 +176,19 @@ export default function DriverScannerModal({
     setBusy(true);
     for (const scan of pending) {
       try {
+        await api("/transit/passes/precheck/", {
+          method: "POST",
+          body: JSON.stringify({
+            qr_token: scan.qr_token,
+            schedule_id: scan.schedule_id,
+          }),
+        }).catch(() => null);
         await api("/transit/attendance/check-in/", {
           method: "POST",
           body: JSON.stringify({
             qr_token: scan.qr_token,
             schedule_id: scan.schedule_id,
+            synced_from_offline: true,
           }),
         });
         await change(scan, true);

@@ -32,6 +32,7 @@ import {
   fetchBuses,
   fetchRoutes,
   fetchStops,
+  formatScheduleTime,
   logout,
   session,
   socket,
@@ -53,7 +54,6 @@ import RecordManager, {
   MutationForm,
   Field,
   at,
-  display,
 } from "./RecordManager";
 import StudentPassModal from "./StudentPassModal";
 import SeatReservationModal from "./SeatReservationModal";
@@ -61,6 +61,7 @@ import DriverScannerModal from "./DriverScannerModal";
 import FeedbackModal from "./FeedbackModal";
 import BulkAttendanceModal from "./BulkAttendanceModal";
 import AnalyticsPanel from "./AnalyticsPanel";
+import RoutePlannerPanel from "./RoutePlannerPanel";
 import { MotionNavigation } from "./Motion";
 const LiveMap = dynamic(() => import("./LiveMap"), {
   ssr: false,
@@ -77,7 +78,6 @@ const adminNav = [
   ["stops", "Stops", MapPin],
   ["route-stops", "Route stops", MapPin],
   ["schedules", "Schedules", CalendarDays],
-  ["allocation", "Smart allocation", Ticket],
   ["attendance", "Attendance", ClipboardCheck],
   ["driver-attendance", "Driver shifts", ClipboardCheck],
   ["tracking", "Live map", Radio],
@@ -165,11 +165,6 @@ export default function Workspace({ role }: { role: Role }) {
   const [selectedTrip, setSelectedTrip] = useState("");
   const [gps, setGps] = useState<number | null>(null);
   const [connection, setConnection] = useState("Connecting");
-  const [operationResult, setOperationResult] = useState<Record<
-    string,
-    Json
-  > | null>(null);
-  const [selectedRoute, setSelectedRoute] = useState("");
   const [reportKind, setReportKind] = useState("attendance");
   const [working, setWorking] = useState(false);
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
@@ -205,7 +200,6 @@ export default function Workspace({ role }: { role: Role }) {
         setSchedules(tripList.filter((s) => s.is_active));
         setSummary(overview);
         setSelectedTrip((value) => value || String(tripList[0]?.id || ""));
-        setSelectedRoute((value) => value || String(routeList[0]?.id || ""));
         if (role === "ADMIN") {
           const staff = await all<Row>("/auth/users/?role=DRIVER");
           if (active) setDrivers(staff);
@@ -376,26 +370,6 @@ export default function Workspace({ role }: { role: Role }) {
     );
     setGps(watch);
     setNotice("Location sharing is active while this page remains open.");
-  }
-  async function operation(kind: string) {
-    setWorking(true);
-    setError("");
-    try {
-      const result = await api<Record<string, Json>>(
-        "/transit/" +
-          (kind === "balance" ? "allocations/balance/" : "schedules/evolve/"),
-        {
-          method: "POST",
-          body: JSON.stringify({ route_id: Number(selectedRoute) }),
-        },
-      );
-      setOperationResult(result);
-      refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Operation failed.");
-    } finally {
-      setWorking(false);
-    }
   }
   if (loading && !user)
     return (
@@ -788,8 +762,19 @@ export default function Workspace({ role }: { role: Role }) {
                       </span>
                     </div>
                     <div className="trip-time">
-                      <strong>{trip.departure_time.slice(0, 5)}</strong>
-                      <span>→ {trip.expected_arrival_time.slice(0, 5)}</span>
+                      <strong>
+                        {formatScheduleTime(
+                          trip.departure_time_raw,
+                          trip.departure_time,
+                        )}
+                      </strong>
+                      <span>
+                        →{" "}
+                        {formatScheduleTime(
+                          trip.expected_arrival_time_raw,
+                          trip.expected_arrival_time,
+                        )}
+                      </span>
                     </div>
                     <div className="trip-actions">
                       {role === "STUDENT" ? (
@@ -887,59 +872,10 @@ export default function Workspace({ role }: { role: Role }) {
                 )}
                 <LiveMap buses={buses} routes={routes} stops={stops} />
               </section>
-              <RoutePlanner stops={stops} />
+              <RoutePlannerPanel stops={stops} />
             </>
           )}
           {section === "analytics" && <AnalyticsPanel routes={routes} />}
-          {section === "allocation" && (
-            <section className="panel">
-              <span className="eyebrow">DSA WORKSPACE</span>
-              <h2>Turn capacity into a plan.</h2>
-              <p>
-                Balance unassigned students on a route using the AVL allocator,
-                or explore a genetic stop-order candidate.
-              </p>
-              <label>
-                Route
-                <select
-                  value={selectedRoute}
-                  onChange={(e) => setSelectedRoute(e.target.value)}
-                >
-                  {routes.map((route) => (
-                    <option value={route.id} key={route.id}>
-                      {route.code} · {route.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="toolbar">
-                <button
-                  className="primary"
-                  disabled={working}
-                  onClick={() => operation("balance")}
-                >
-                  Allocate unassigned students
-                </button>
-                <button
-                  className="secondary"
-                  disabled={working}
-                  onClick={() => operation("evolve")}
-                >
-                  Optimize stop order
-                </button>
-              </div>
-              {operationResult && (
-                <div className="data-properties">
-                  {Object.entries(operationResult).map(([key, value]) => (
-                    <div key={key}>
-                      <span>{key.replaceAll("_", " ")}</span>
-                      <code>{display(value)}</code>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
           {section === "reports" && (
             <section className="panel">
               <span className="eyebrow">EXPORT CENTER</span>
@@ -1433,99 +1369,5 @@ export default function Workspace({ role }: { role: Role }) {
         </Dialog>
       )}
     </div>
-  );
-}
-function RoutePlanner({ stops }: { stops: TransitStop[] }) {
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [result, setResult] = useState<{
-    path: number[];
-    found: boolean;
-    totalDistanceKm: number;
-    estimatedMinutes: number;
-    fallbackUsed: boolean;
-  } | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function plan() {
-    setBusy(true);
-    setError("");
-    try {
-      setResult(
-        await api("/transit/routes/optimize/", {
-          method: "POST",
-          body: JSON.stringify({
-            start_stop_id: Number(start),
-            goal_stop_id: Number(end),
-          }),
-        }),
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Route unavailable.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <section className="panel">
-      <h2>Find a connection</h2>
-      <div className="form-grid">
-        <label>
-          From
-          <select value={start} onChange={(e) => setStart(e.target.value)}>
-            <option value="">Choose a stop</option>
-            {stops.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          To
-          <select value={end} onChange={(e) => setEnd(e.target.value)}>
-            <option value="">Choose a stop</option>
-            {stops.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <button
-        className="primary"
-        disabled={busy || !start || !end}
-        onClick={plan}
-      >
-        {busy ? "Finding connection…" : "Find shortest connection"}
-      </button>
-      {error && <p className="notice error">{error}</p>}
-      {result && (
-        <div className="notice">
-          {result.found ? (
-            <>
-              <strong>
-                {result.totalDistanceKm} km · Estimated{" "}
-                {result.estimatedMinutes} min
-              </strong>
-              <p>
-                {result.path
-                  .map((id) => stops.find((s) => s.id === id)?.name || id)
-                  .join(" → ")}
-              </p>
-              <span className="small">
-                {result.fallbackUsed
-                  ? "Computed with the local fallback"
-                  : "Computed by the C# graph engine"}
-                . Schematic network distances; check your scheduled trip.
-              </span>
-            </>
-          ) : (
-            "No connection exists between these stops."
-          )}
-        </div>
-      )}
-    </section>
   );
 }

@@ -6,7 +6,7 @@ from django.db.models import Count, Q
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from .views import AttendanceViewSet
+from .views import AttendanceViewSet, filter_date_range
 from .models import Bus, DriverAttendance
 from core.models import StudentProfile, DriverProfile
 
@@ -34,13 +34,7 @@ def export_report(request):
         queryset = DriverAttendance.objects.select_related("driver", "schedule__bus")
         if not request.user.is_fleet_admin:
             queryset = queryset.filter(driver=request.user)
-        from datetime import date
-        for key, lookup in [("from","date__gte"),("to","date__lte")]:
-            if request.query_params.get(key):
-                try:
-                    queryset = queryset.filter(**{lookup:date.fromisoformat(request.query_params[key])})
-                except ValueError:
-                    raise ValidationError("Date filters must use YYYY-MM-DD.")
+        queryset = filter_date_range(queryset, request.query_params)
         fields = ["date", "driver__first_name", "driver__last_name", "schedule__bus__bus_number", "schedule__shift_type", "status", "check_in_time", "check_out_time", "verification_method"]
     elif kind == "students":
         queryset = StudentProfile.objects.select_related("user", "assigned_bus", "assigned_route")

@@ -73,16 +73,28 @@ export default function AnalysisSummary({
   }
   if (kind === "bottlenecks") {
     const clusters = rows(result.bottlenecks);
+    const anomalies = rows(result.unusual_patterns);
     return (
       <section className="analysis-summary">
+        {result.status === "PAUSED_AWAITING_COORDINATES" && (
+          <div className="notice">
+            GPS trajectory / DBSCAN analysis is paused until verified UET
+            Lahore stop coordinates are approved. No fabricated GPS points were
+            generated.
+          </div>
+        )}
         <div className="metric-grid">
           <div className="mini-stat">
-            <span>GPS observations</span>
+            <span>Cleaned GPS points</span>
             <strong>{number(result.sample_count).toLocaleString()}</strong>
           </div>
           <div className="mini-stat">
             <span>Low-speed clusters</span>
             <strong>{clusters.length}</strong>
+          </div>
+          <div className="mini-stat">
+            <span>Unusual patterns</span>
+            <strong>{number(result.anomaly_count).toLocaleString()}</strong>
           </div>
           <div className="mini-stat">
             <span>Synthetic observations</span>
@@ -105,6 +117,12 @@ export default function AnalysisSummary({
         ))}
         {!clusters.length && (
           <p>No clusters were identified in the available observations.</p>
+        )}
+        {anomalies.length > 0 && (
+          <p className="small">
+            Detected {number(result.anomaly_count)} unusual travel pattern
+            events (speeding, statistical outliers, or harsh braking).
+          </p>
         )}
         <p className="research-note">{String(result.method || "")}</p>
       </section>

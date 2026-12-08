@@ -55,8 +55,8 @@ export interface BusTelemetry {
   available_seats: number;
   model_name: string;
   status: "INACTIVE" | "EN_ROUTE" | "DELAYED" | "MAINTENANCE";
-  current_latitude: number;
-  current_longitude: number;
+  current_latitude: number | null;
+  current_longitude: number | null;
   current_speed: number;
   last_telemetry_at: string;
 }
@@ -64,9 +64,10 @@ export interface TransitStop {
   id: number;
   name: string;
   code: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   address: string;
+  is_blank_label?: boolean;
   is_active: boolean;
 }
 export interface TransitRoute {
@@ -74,16 +75,26 @@ export interface TransitRoute {
   id: number;
   name: string;
   code: string;
+  route_number?: string;
+  sort_order?: number;
   origin: string;
   destination: string;
-  total_distance_km: number;
-  estimated_duration_min: number;
+  morning_total_duration_raw?: string;
+  afternoon_total_duration_raw?: string;
+  total_distance_km: number | null;
+  estimated_duration_min: number | null;
   polyline_coordinates: [number, number][];
   route_stops?: {
     id: number;
+    shift_direction?: string;
     sequence_order: number;
-    distance_from_start_km: number;
-    estimated_minutes_from_start: number;
+    raw_stop_name?: string;
+    scheduled_time_raw?: string;
+    scheduled_time?: string | null;
+    interval_raw?: string;
+    interval_minutes?: number | null;
+    distance_from_start_km: number | null;
+    estimated_minutes_from_start: number | null;
     stop: TransitStop;
   }[];
 }
@@ -97,8 +108,11 @@ export interface Schedule {
   driver_name: string;
   bus_details: BusTelemetry;
   shift_type: string;
-  departure_time: string;
-  expected_arrival_time: string;
+  departure_time: string | null;
+  expected_arrival_time: string | null;
+  departure_time_raw?: string;
+  expected_arrival_time_raw?: string;
+  total_duration_raw?: string;
   operating_days: string;
   is_active: boolean;
 }
@@ -267,12 +281,19 @@ export async function logout() {
 export const fetchBuses = () => all<BusTelemetry>("/transit/buses/");
 export const fetchStops = () => all<TransitStop>("/transit/stops/");
 export const fetchRoutes = () => all<TransitRoute>("/transit/routes/");
-export async function autocompleteStops(query: string) {
-  return (
-    await api<{ suggestions: string[] }>(
-      "/transit/autocomplete-stops/?q=" + encodeURIComponent(query),
-    )
-  ).suggestions;
+export async function autocompleteStopsDetailed(query: string) {
+  return api<{
+    suggestions: string[];
+    isFuzzyMatch: boolean;
+    algorithmUsed?: string;
+    fallbackUsed?: boolean;
+  }>("/transit/autocomplete-stops/?q=" + encodeURIComponent(query));
+}
+export function formatScheduleTime(
+  raw?: string | null,
+  isoTime?: string | null,
+) {
+  return raw || (isoTime ? isoTime.slice(0, 5) : "—");
 }
 export function today() {
   return new Intl.DateTimeFormat("en-CA", {

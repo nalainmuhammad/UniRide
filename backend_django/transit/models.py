@@ -29,9 +29,9 @@ class Bus(models.Model):
     model_name = models.CharField(max_length=100, default="Coaster Hino 2024")
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.INACTIVE)
     
-    # Real-time Telemetry
-    current_latitude = models.FloatField(default=33.6844)  # Islamabad/Rawalpindi default
-    current_longitude = models.FloatField(default=73.0479)
+    # Real-time Telemetry (nullable until real or approved coordinates are provided)
+    current_latitude = models.FloatField(null=True, blank=True, default=None)
+    current_longitude = models.FloatField(null=True, blank=True, default=None)
     current_speed = models.FloatField(default=0.0)  # km/h
     last_telemetry_at = models.DateTimeField(auto_now=True)
 
@@ -53,41 +53,47 @@ class Bus(models.Model):
 
 class Stop(models.Model):
     """
-    Geospatial pickup/drop-off stop point.
+    Geospatial pickup/drop-off stop point preserving exact source labels.
+    Duplicate literal labels across corridors or blank source cells are supported.
     """
-    name = models.CharField(max_length=150, unique=True)
-    code = models.CharField(max_length=20, unique=True)
-    latitude = models.FloatField()
-    longitude = models.FloatField()
+    name = models.CharField(max_length=200, blank=True, default="")
+    code = models.CharField(max_length=40, unique=True)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
     address = models.CharField(max_length=255, blank=True)
+    is_blank_label = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
 
     class Meta:
         db_table = "stops"
-        ordering = ["name"]
+        ordering = ["name", "code"]
 
     def __str__(self) -> str:
-        return f"{self.name} ({self.code})"
+        return f"{self.name or '[Blank Stop]'} ({self.code})"
 
 
 class Route(models.Model):
     """
-    Fleet transit route connecting terminal stops across the campus and city.
-    Ported from legacy BusRoute.cs.
+    Fleet transit route connecting stops and UET Lahore campus.
+    Preserves official morning/afternoon totals literally.
     """
     name = models.CharField(max_length=150, unique=True)
     code = models.CharField(max_length=20, unique=True)
-    origin = models.CharField(max_length=100)
-    destination = models.CharField(max_length=100)
-    total_distance_km = models.FloatField(default=0.0)
-    estimated_duration_min = models.PositiveIntegerField(default=45)
+    route_number = models.CharField(max_length=16, blank=True, default="")
+    sort_order = models.PositiveIntegerField(default=0)
+    origin = models.CharField(max_length=150, blank=True, default="")
+    destination = models.CharField(max_length=150, blank=True, default="")
+    morning_total_duration_raw = models.CharField(max_length=20, blank=True, default="")
+    afternoon_total_duration_raw = models.CharField(max_length=20, blank=True, default="")
+    total_distance_km = models.FloatField(null=True, blank=True, default=None)
+    estimated_duration_min = models.PositiveIntegerField(null=True, blank=True, default=None)
     polyline_coordinates = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = "routes"
-        ordering = ["code"]
+        ordering = ["sort_order", "code"]
 
     def __str__(self) -> str:
         return f"{self.code} — {self.name} ({self.origin} ➔ {self.destination})"
@@ -95,46 +101,66 @@ class Route(models.Model):
 
 class RouteStop(models.Model):
     """
-    Ordered sequence of stops defining a route.
+    Ordered sequence of stops defining a route per shift direction.
+    Allows repeated stop visits within the same route and nullable timings/distances.
     """
+    class ShiftDirection(models.TextChoices):
+        MORNING = "MORNING", "Morning"
+        AFTERNOON = "AFTERNOON", "Afternoon"
+
     route = models.ForeignKey(Route, on_delete=models.CASCADE, related_name="route_stops")
     stop = models.ForeignKey(Stop, on_delete=models.CASCADE, related_name="route_stops")
+    shift_direction = models.CharField(max_length=12, choices=ShiftDirection.choices, default=ShiftDirection.MORNING)
     sequence_order = models.PositiveIntegerField()
-    distance_from_start_km = models.FloatField(default=0.0)
-    estimated_minutes_from_start = models.PositiveIntegerField(default=0)
+    raw_stop_name = models.CharField(max_length=200, blank=True, default="")
+    scheduled_time_raw = models.CharField(max_length=20, blank=True, default="")
+    scheduled_time = models.TimeField(null=True, blank=True)
+    interval_raw = models.CharField(max_length=20, blank=True, default="")
+    interval_minutes = models.IntegerField(null=True, blank=True)
+    distance_from_start_km = models.FloatField(null=True, blank=True, default=None)
+    estimated_minutes_from_start = models.IntegerField(null=True, blank=True, default=None)
 
     class Meta:
         db_table = "route_stops"
-        ordering = ["route", "sequence_order"]
-        unique_together = [("route", "sequence_order"), ("route", "stop")]
+        ordering = ["route", "shift_direction", "sequence_order"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["route", "shift_direction", "sequence_order"],
+                name="route_shift_sequence_unique",
+            )
+        ]
 
     def __str__(self) -> str:
-        return f"{self.route.code} Stop #{self.sequence_order}: {self.stop.name}"
+        label = self.raw_stop_name or self.stop.name or "[Blank Stop]"
+        return f"{self.route.code} [{self.shift_direction}] #{self.sequence_order}: {label}"
 
 
 class Schedule(models.Model):
     """
     Shift and timetable assigning driver and bus to a specific route.
-    Ported from legacy Schedule.cs.
+    Boundary times are nullable where official route data has blanks.
     """
     class ShiftType(models.TextChoices):
-        MORNING = "MORNING", "Morning (07:00 - 09:00)"
-        AFTERNOON = "AFTERNOON", "Afternoon (13:00 - 15:00)"
-        EVENING = "EVENING", "Evening (17:00 - 19:00)"
+        MORNING = "MORNING", "Morning"
+        AFTERNOON = "AFTERNOON", "Afternoon"
+        EVENING = "EVENING", "Evening"
         SPECIAL = "SPECIAL", "Special Event"
 
     bus = models.ForeignKey(Bus, on_delete=models.CASCADE, related_name="schedules")
     route = models.ForeignKey(Route, on_delete=models.CASCADE, related_name="schedules")
     driver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assigned_schedules")
     shift_type = models.CharField(max_length=15, choices=ShiftType.choices, default=ShiftType.MORNING)
-    departure_time = models.TimeField()
-    expected_arrival_time = models.TimeField()
+    departure_time = models.TimeField(null=True, blank=True)
+    expected_arrival_time = models.TimeField(null=True, blank=True)
+    departure_time_raw = models.CharField(max_length=20, blank=True, default="")
+    expected_arrival_time_raw = models.CharField(max_length=20, blank=True, default="")
+    total_duration_raw = models.CharField(max_length=20, blank=True, default="")
     operating_days = models.CharField(max_length=50, default="Mon,Tue,Wed,Thu,Fri")
     is_active = models.BooleanField(default=True)
 
     class Meta:
         db_table = "schedules"
-        ordering = ["departure_time"]
+        ordering = ["route", "shift_type", "departure_time"]
 
     def __str__(self) -> str:
         return f"[{self.shift_type}] {self.route.code} - Bus {self.bus.bus_number} (Dep: {self.departure_time})"
